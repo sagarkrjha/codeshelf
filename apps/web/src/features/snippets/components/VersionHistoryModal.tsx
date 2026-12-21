@@ -38,7 +38,9 @@ export function VersionHistoryModal({
       navigator.clipboard.writeText(hash);
       setCopiedHash(hash);
       setTimeout(() => setCopiedHash(null), 2000);
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf History] Failed to copy hash to clipboard:', err);
+    }
   };
 
   // Normalize snippet versions so version count and history are always strictly synchronized
@@ -376,7 +378,7 @@ export function VersionHistoryModal({
                   ) : (
                     filteredDiffLines.map((line, idx) => {
                       let bg = 'transparent';
-                      let color = 'text-gray-200';
+                      let color = 'text-text-main';
                       let prefix = ' ';
 
                       if (line.type === 'added') {

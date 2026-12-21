@@ -1212,7 +1212,7 @@ Write your description, documentation, or intuition here...
                       onChange={(e) => setMarkdown(e.target.value)}
                       onKeyDown={handleEditorKeyDown}
                       placeholder="# Snippet Title&#10;&#10;Write markdown documentation, notes, and code blocks here...&#10;&#10;```typescript&#10;function solution() {}&#10;```"
-                      className="flex-1 w-full p-4 font-mono text-xs sm:text-sm leading-relaxed text-gray-200 bg-transparent resize-none outline-none overflow-y-auto selection:bg-accent/30 caret-blue-400"
+                      className="flex-1 w-full p-4 font-mono text-xs sm:text-sm leading-relaxed text-text-main bg-transparent resize-none outline-none overflow-y-auto selection:bg-accent/30 caret-accent"
                       spellCheck={false}
                     />
                   </div>
