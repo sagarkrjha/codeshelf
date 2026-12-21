@@ -16,6 +16,7 @@ import { Sidebar, useLayoutState } from './features/layout/index';
 import { useSnippetSearch } from './features/search/index';
 import { UpdateBanner, UpdateModal, useAppUpdate } from './features/updates/index';
 import { GeminiApiKeyModal } from './features/ai/index';
+import { SettingsModal, applyAppearanceSettings } from './features/settings/index';
 import { getLocalConfig, saveLocalConfig, subscribeToConfigChanges } from './features/storage/storage';
 import { FolderConnectBanner, useFileSystemStorage } from './features/storage/index';
 import { useEffect, useCallback } from 'react';
@@ -24,9 +25,14 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const [isGeminiKeyModalOpen, setIsGeminiKeyModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() => Boolean(getLocalConfig().geminiApiKey));
   const [isFolderBannerDismissed, setIsFolderBannerDismissed] = useState(false);
   const [localConfig, setLocalConfig] = useState(() => getLocalConfig());
+
+  useEffect(() => {
+    applyAppearanceSettings(localConfig);
+  }, [localConfig]);
 
   useEffect(() => {
     const unsub = subscribeToConfigChanges((cfg) => {
@@ -47,7 +53,7 @@ export function App() {
   const handleDeleteFolder = useCallback((folderName: string) => {
     const current = localConfig.customCategories || [];
     const updated = current.filter((c) => c !== folderName);
-    saveLocalConfig({ customCategories: updated });
+    saveLocalConfig({ customCategories: updated }, { replaceCustomArrays: true });
   }, [localConfig]);
 
   const handleAddTag = useCallback((tagName: string) => {
@@ -61,7 +67,7 @@ export function App() {
   const handleDeleteTag = useCallback((tagName: string) => {
     const current = localConfig.customTags || [];
     const updated = current.filter((t) => t !== tagName);
-    saveLocalConfig({ customTags: updated });
+    saveLocalConfig({ customTags: updated }, { replaceCustomArrays: true });
   }, [localConfig]);
 
   // File System Access API — tracks connection to ~/.codeshelf on the user's device
@@ -277,6 +283,7 @@ export function App() {
             }
           }}
           onOpenGeminiKey={() => setIsGeminiKeyModalOpen(true)}
+          onOpenSettings={() => setIsSettingsModalOpen(true)}
           hasGeminiKey={hasGeminiKey}
         />
 
@@ -343,6 +350,15 @@ export function App() {
         isOpen={isGeminiKeyModalOpen}
         onClose={() => setIsGeminiKeyModalOpen(false)}
         onSaved={() => setHasGeminiKey(Boolean(getLocalConfig().geminiApiKey))}
+      />
+
+      <SettingsModal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
+        onSaved={(cfg) => {
+          setLocalConfig(cfg);
+          setHasGeminiKey(Boolean(cfg.geminiApiKey));
+        }}
       />
     </div>
   );
