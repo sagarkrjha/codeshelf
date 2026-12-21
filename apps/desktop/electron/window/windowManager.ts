@@ -1,9 +1,10 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, nativeTheme, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IPC_CHANNELS } from '../constants';
 import { checkForUpdates } from '../services/updateService';
+import { readConfigFile } from '../services/storageService';
 import { setupStorageWatcher } from '../services/watcherService';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -14,13 +15,18 @@ export interface WindowOptions {
 }
 
 export function createMainWindow(options: WindowOptions): BrowserWindow {
+  const config = readConfigFile();
+  const isLightTheme =
+    config.theme === 'light' ||
+    (config.theme === 'system' && !nativeTheme.shouldUseDarkColors);
+
   const win = new BrowserWindow({
     width: 1280,
     height: 840,
     minWidth: 960,
     minHeight: 640,
     title: 'CodeShelf — Snippet Knowledge System',
-    backgroundColor: '#121417',
+    backgroundColor: isLightTheme ? '#f6f8fa' : '#121417',
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
