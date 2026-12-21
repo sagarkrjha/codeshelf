@@ -3,10 +3,11 @@ import type { Snippet, AppUpdateInfo, SnippetFilter } from '@codeshelf/shared';
 import {
   canonicalizeTechnology,
   normalizeTag,
-  matchesTechnologyOrTag,
 } from '@codeshelf/shared';
 import type { FacetSelection } from '../../search/index';
 import type { ActivityTab } from '../hooks/useLayoutState';
+import { SidebarSettingsTab } from './SidebarSettingsTab';
+import { SidebarTagsTab } from './SidebarTagsTab';
 import {
   Files,
   Search,
@@ -15,10 +16,6 @@ import {
   Plus,
   ChevronRight,
   ChevronDown,
-  Upload,
-  FolderGit2,
-  RotateCcw,
-  Download,
   Sparkles,
   FileText,
   History,
@@ -29,7 +26,6 @@ import {
   Trash2,
   Check,
   X,
-  FileArchive,
   ArrowUpDown,
   SlidersHorizontal,
   Clock,
@@ -84,6 +80,7 @@ interface SidebarProps {
   updateInfo: AppUpdateInfo | null;
   onOpenUpdates: () => void;
   onOpenGeminiKey: () => void;
+  onOpenSettings?: () => void;
   hasGeminiKey?: boolean;
 }
 
@@ -132,6 +129,7 @@ export function Sidebar({
   updateInfo,
   onOpenUpdates,
   onOpenGeminiKey,
+  onOpenSettings,
   hasGeminiKey,
 }: SidebarProps) {
   // Subfolders expansion state (keyed by `${folder}::${sub}`)
@@ -997,208 +995,35 @@ export function Sidebar({
 
         {/* Tab 3: TAGS & TECHNOLOGIES VIEW */}
         {activeTab === 'tags' && (
-          <div className="flex-1 flex flex-col overflow-hidden p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs uppercase text-text-muted font-semibold tracking-wider flex items-center gap-1.5">
-                <TagIcon size={13} />
-                <span>Technologies & Tags</span>
-              </span>
-              <button
-                type="button"
-                className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary cursor-pointer"
-                onClick={() => setIsAddingTag(true)}
-                title="Add New Tag"
-              >
-                <Plus size={14} />
-              </button>
-            </div>
-
-            {/* Inline Tag Creation */}
-            {isAddingTag && (
-              <div className="flex items-center gap-1 mb-2.5">
-                <input
-                  type="text"
-                  autoFocus
-                  placeholder="New tag..."
-                  value={newTagName}
-                  onChange={(e) => setNewTagName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleCreateTag();
-                    if (e.key === 'Escape') {
-                      setIsAddingTag(false);
-                      setNewTagName('');
-                    }
-                  }}
-                  className="search-input py-1 px-2 text-xs flex-1 bg-bg-primary rounded border border-border-color text-text-main"
-                />
-                <button
-                  type="button"
-                  className="p-1 text-accent hover:bg-bg-tertiary cursor-pointer"
-                  onClick={handleCreateTag}
-                >
-                  <Check size={13} />
-                </button>
-                <button
-                  type="button"
-                  className="p-1 text-text-muted hover:bg-bg-tertiary cursor-pointer"
-                  onClick={() => {
-                    setIsAddingTag(false);
-                    setNewTagName('');
-                  }}
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            )}
-
-            {/* Tag Cloud */}
-            <div className="flex-1 overflow-y-auto">
-              {combinedTechAndTags.length === 0 ? (
-                <div className="text-text-muted text-xs italic p-4 text-center">
-                  No tags or technologies yet. Click + to add one or tag snippets in the editor.
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {combinedTechAndTags.map((item) => {
-                    const isSelected =
-                      (selectedFacet.type === 'tag' || selectedFacet.type === 'tech') &&
-                      matchesTechnologyOrTag(selectedFacet.value, item);
-                    const isCustom = customTags.some((t) => matchesTechnologyOrTag(t, item));
-
-                    return (
-                      <span
-                        key={item}
-                        className={`badge cursor-pointer border text-xs px-2 py-0.5 rounded-md inline-flex items-center gap-1 transition-colors ${
-                          isSelected
-                            ? 'border-accent text-accent bg-accent/10 font-medium'
-                            : 'border-border-color text-text-muted hover:border-text-muted hover:text-text-main'
-                        }`}
-                        onClick={() => {
-                          if (isSelected) {
-                            onSelectFacet({ type: 'all', value: 'All' });
-                          } else {
-                            onSelectFacet({ type: 'tag', value: item });
-                          }
-                        }}
-                      >
-                        <span>#{item}</span>
-                        {isSelected && (
-                          <X
-                            size={11}
-                            className="cursor-pointer hover:text-accent"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectFacet({ type: 'all', value: 'All' });
-                            }}
-                          />
-                        )}
-                        {isCustom && onDeleteTag && !isSelected && (
-                          <button
-                            type="button"
-                            className="hover:text-red-400 bg-transparent border-0 p-0 inline-flex items-center cursor-pointer text-text-muted ml-0.5"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteTag(item);
-                            }}
-                            title={`Delete tag "${item}"`}
-                          >
-                            <X size={11} />
-                          </button>
-                        )}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+          <SidebarTagsTab
+            combinedTechAndTags={combinedTechAndTags}
+            selectedFacet={selectedFacet}
+            customTags={customTags}
+            isAddingTag={isAddingTag}
+            newTagName={newTagName}
+            onSetIsAddingTag={setIsAddingTag}
+            onSetNewTagName={setNewTagName}
+            onCreateTag={handleCreateTag}
+            onSelectFacet={onSelectFacet}
+            onDeleteTag={onDeleteTag}
+          />
         )}
 
         {/* Tab 4: SETTINGS, SYNC & BACKUP VIEW */}
         {activeTab === 'settings' && (
-          <div className="flex-1 flex flex-col overflow-y-auto p-3 gap-3">
-            <div className="text-xs uppercase text-text-muted font-semibold tracking-wider">
-              Import & Export
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <button
-                type="button"
-                className="btn justify-center text-xs py-1.5 cursor-pointer"
-                onClick={onImportMarkdown}
-              >
-                <Upload size={13} /> Import Markdown
-              </button>
-              <button
-                type="button"
-                className="btn justify-center text-xs py-1.5 cursor-pointer"
-                onClick={onExportGitSync}
-              >
-                <FolderGit2 size={13} /> Export Git Sync Manifest
-              </button>
-            </div>
-
-            <div className="text-xs uppercase text-text-muted font-semibold tracking-wider mt-2">
-              Backups
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                className="btn justify-center text-xs p-1.5 cursor-pointer"
-                onClick={onRestoreBackup}
-              >
-                <RotateCcw size={12} /> Restore
-              </button>
-              <button
-                type="button"
-                className="btn justify-center text-xs p-1.5 cursor-pointer"
-                onClick={onExportBackup}
-              >
-                <Download size={12} /> Backup
-              </button>
-            </div>
-            {onExportCompressedBackup && (
-              <button
-                type="button"
-                className="btn justify-center text-xs py-1 text-purple-300 border-purple-500/25 bg-purple-500/10 hover:border-purple-400 cursor-pointer"
-                onClick={onExportCompressedBackup}
-              >
-                <FileArchive size={12} className="text-purple-400" /> Compressed (.json.gz)
-              </button>
-            )}
-
-            <div className="text-xs uppercase text-text-muted font-semibold tracking-wider mt-2">
-              AI Configuration
-            </div>
-            <button
-              type="button"
-              className={`btn justify-center text-xs py-1.5 cursor-pointer ${
-                hasGeminiKey
-                  ? 'text-emerald-400 border-emerald-500/25 bg-emerald-500/10 hover:border-emerald-400'
-                  : 'text-blue-400 border-blue-500/25 bg-blue-500/10 hover:border-blue-400'
-              }`}
-              onClick={onOpenGeminiKey}
-            >
-              <Sparkles size={13} className={hasGeminiKey ? 'text-emerald-400' : 'text-blue-400'} />
-              <span>{hasGeminiKey ? 'Gemini Key Configured' : 'Configure Gemini API Key'}</span>
-            </button>
-
-            <div className="text-xs uppercase text-text-muted font-semibold tracking-wider mt-2">
-              Application
-            </div>
-            <div className="p-2 rounded bg-bg-primary/40 border border-border-color flex justify-between items-center text-xs">
-              <span className="font-mono text-text-muted">CodeShelf v{appVersion}</span>
-              <button
-                type="button"
-                className={`btn text-xs py-0.5 px-2 cursor-pointer ${
-                  updateInfo?.hasUpdate ? 'border-accent text-blue-400 font-semibold' : ''
-                }`}
-                onClick={onOpenUpdates}
-              >
-                <Sparkles size={11} className={updateInfo?.hasUpdate ? 'text-accent' : ''} />
-                {updateInfo?.hasUpdate ? 'Update Available' : 'Check Updates'}
-              </button>
-            </div>
-          </div>
+          <SidebarSettingsTab
+            onImportMarkdown={onImportMarkdown}
+            onExportGitSync={onExportGitSync}
+            onRestoreBackup={onRestoreBackup}
+            onExportBackup={onExportBackup}
+            onExportCompressedBackup={onExportCompressedBackup}
+            appVersion={appVersion}
+            updateInfo={updateInfo}
+            onOpenUpdates={onOpenUpdates}
+            onOpenGeminiKey={onOpenGeminiKey}
+            onOpenSettings={onOpenSettings}
+            hasGeminiKey={hasGeminiKey}
+          />
         )}
       </section>
     </div>
