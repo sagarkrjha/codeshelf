@@ -25,15 +25,19 @@ export async function checkExtensionUpdates(
     clearTimeout(timeoutId);
 
     if (response.ok) {
-      const release = (await response.json()) as any;
+      const release = (await response.json()) as {
+        tag_name?: string;
+        html_url?: string;
+        assets?: Array<{ name?: string; browser_download_url?: string }>;
+      };
       const latestTag = release.tag_name || '';
       const latestVersion = latestTag.replace(/^v/i, '');
       if (isNewerVersion(latestVersion, currentVersion)) {
-        const vsixAsset = (release.assets || []).find((a: any) =>
-          typeof a.name === 'string' && a.name.endsWith('.vsix')
+        const vsixAsset = (release.assets || []).find(
+          (a) => typeof a.name === 'string' && a.name.endsWith('.vsix')
         );
 
-        if (vsixAsset) {
+        if (vsixAsset?.browser_download_url) {
           const action = await vscode.window.showInformationMessage(
             `CodeShelf: A new version v${latestVersion} is available! (Current: v${currentVersion})`,
             'Update Now',
@@ -100,7 +104,9 @@ async function installExtensionUpdate(
       if (!fs.existsSync(tempDir)) {
         try {
           fs.mkdirSync(tempDir, { recursive: true });
-        } catch {}
+        } catch (mkdirErr) {
+          console.warn('CodeShelf: Failed to create temp update directory:', tempDir, mkdirErr);
+        }
       }
 
       const tempVsixPath = path.join(tempDir, `codeshelf-${version}.vsix`);
@@ -131,7 +137,9 @@ async function installExtensionUpdate(
         // Cleanup temporary vsix
         try {
           await fs.promises.unlink(tempVsixPath);
-        } catch {}
+        } catch (unlinkErr) {
+          console.warn('CodeShelf: Failed to remove temporary VSIX:', tempVsixPath, unlinkErr);
+        }
 
         const reloadChoice = await vscode.window.showInformationMessage(
           `CodeShelf has been successfully updated to v${version}! Please reload VS Code to apply.`,
@@ -149,7 +157,9 @@ async function installExtensionUpdate(
           if (fs.existsSync(tempVsixPath)) {
             await fs.promises.unlink(tempVsixPath);
           }
-        } catch {}
+        } catch (cleanupErr) {
+          console.warn('CodeShelf: Failed to clean up failed VSIX download:', tempVsixPath, cleanupErr);
+        }
       }
     }
   );

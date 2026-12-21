@@ -177,7 +177,9 @@ export async function downloadUpdateFile(
     outStream.close();
     try {
       fs.unlinkSync(targetPath);
-    } catch {}
+    } catch (unlinkErr) {
+      console.warn('[CodeShelf Desktop] Failed to remove partial update download:', targetPath, unlinkErr);
+    }
     throw err;
   }
 }
@@ -209,7 +211,9 @@ export async function quitAndInstallUpdate(filePath: string): Promise<boolean> {
     // Linux AppImage / deb / rpm
     try {
       fs.chmodSync(resolvedTarget, 0o755);
-    } catch {}
+    } catch (chmodErr) {
+      console.warn('[CodeShelf Desktop] Failed to mark update installer executable:', resolvedTarget, chmodErr);
+    }
     const child = spawn(resolvedTarget, [], {
       detached: true,
       stdio: 'ignore',

@@ -115,13 +115,13 @@ function atomicWriteFileSync(filePath: string, content: string): void {
       try {
         fs.writeFileSync(filePath, content, 'utf-8');
         return;
-      } catch (directErr) {
-        throw directErr;
       } finally {
         if (fs.existsSync(tempPath)) {
           try {
             fs.unlinkSync(tempPath);
-          } catch {}
+          } catch (unlinkErr) {
+            console.warn('[CodeShelf Desktop] Failed to clean up temp file:', tempPath, unlinkErr);
+          }
         }
       }
     }
@@ -136,6 +136,13 @@ export function writeConfigFile(incomingConfig: Partial<CodeShelfConfig>): boole
     const data = JSON.stringify(merged, null, 2);
     lastKnownConfigContent = data;
     atomicWriteFileSync(CONFIG_FILE, data);
+    if (process.platform !== 'win32') {
+      try {
+        fs.chmodSync(CONFIG_FILE, 0o600);
+      } catch (chmodErr) {
+        console.warn('[CodeShelf Desktop] Failed to restrict config.json permissions to 0600:', chmodErr);
+      }
+    }
     return true;
   } catch (err) {
     console.error('Failed to write config file:', err);

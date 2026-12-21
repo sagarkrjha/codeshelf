@@ -39,13 +39,17 @@ function ensureStorage(): void {
   if (!fs.existsSync(STORAGE_DIR)) {
     try {
       fs.mkdirSync(STORAGE_DIR, { recursive: true });
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Vite Sync] Failed to create storage directory:', err);
+    }
   }
   if (!fs.existsSync(CONFIG_FILE)) {
     try {
       const defaultStr = JSON.stringify(DEFAULT_CODESHELF_CONFIG, null, 2);
       fs.writeFileSync(CONFIG_FILE, defaultStr, 'utf-8');
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Vite Sync] Failed to initialize default config.json:', err);
+    }
   }
 }
 
