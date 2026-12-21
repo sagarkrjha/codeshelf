@@ -17,6 +17,7 @@ export interface CodeShelfConfig {
   version: number;
   storagePath?: string;
   theme?: 'dark' | 'light' | 'system';
+  colorScheme?: 'blue' | 'emerald' | 'violet' | 'amber' | 'rose' | 'cyan';
   autoSync?: boolean;
   syncIntervalMs?: number;
   geminiApiKey?: string;
@@ -35,6 +36,7 @@ export const CODESHELF_CONFIG_FILENAME = 'config.json';
 export const DEFAULT_CODESHELF_CONFIG: CodeShelfConfig = {
   version: 1,
   theme: 'dark',
+  colorScheme: 'blue',
   autoSync: true,
   syncIntervalMs: 5000,
   geminiModel: 'gemini-3.8-flash',
@@ -102,6 +104,11 @@ export function validateConfig(input: unknown): CodeShelfConfig {
       ? raw.theme
       : DEFAULT_CODESHELF_CONFIG.theme!;
 
+  const validSchemes = ['blue', 'emerald', 'violet', 'amber', 'rose', 'cyan'] as const;
+  const colorScheme = validSchemes.includes(raw.colorScheme as any)
+    ? (raw.colorScheme as CodeShelfConfig['colorScheme'])
+    : DEFAULT_CODESHELF_CONFIG.colorScheme!;
+
   const editorRaw = (raw.editor && typeof raw.editor === 'object' ? raw.editor : {}) as Record<string, unknown>;
   const editor: CodeShelfEditorConfig = {
     fontSize: typeof editorRaw.fontSize === 'number' && editorRaw.fontSize > 0
@@ -145,6 +152,7 @@ export function validateConfig(input: unknown): CodeShelfConfig {
       ? raw.storagePath.trim()
       : undefined,
     theme,
+    colorScheme,
     autoSync: typeof raw.autoSync === 'boolean' ? raw.autoSync : DEFAULT_CODESHELF_CONFIG.autoSync,
     syncIntervalMs: typeof raw.syncIntervalMs === 'number' && raw.syncIntervalMs >= 1000
       ? raw.syncIntervalMs
@@ -193,7 +201,12 @@ export function validateConfig(input: unknown): CodeShelfConfig {
 /**
  * Deeply merges a partial configuration into an existing base configuration.
  */
-export function mergeConfig(base: CodeShelfConfig, incoming: Partial<CodeShelfConfig>): CodeShelfConfig {
+export function mergeConfig(
+  base: CodeShelfConfig,
+  incoming: Partial<CodeShelfConfig>,
+  options?: { replaceCustomArrays?: boolean }
+): CodeShelfConfig {
+  const replace = options?.replaceCustomArrays === true;
   const merged: CodeShelfConfig = {
     ...base,
     ...incoming,
@@ -209,15 +222,24 @@ export function mergeConfig(base: CodeShelfConfig, incoming: Partial<CodeShelfCo
       ...base.editor,
       ...(incoming.editor || {}),
     },
-    customTechnologies: Array.from(
-      new Set([...(base.customTechnologies || []), ...(incoming.customTechnologies || [])])
-    ),
-    customCategories: Array.from(
-      new Set([...(base.customCategories || []), ...(incoming.customCategories || [])])
-    ),
-    customTags: Array.from(
-      new Set([...(base.customTags || []), ...(incoming.customTags || [])])
-    ),
+    customTechnologies:
+      replace && incoming.customTechnologies !== undefined
+        ? Array.from(new Set(incoming.customTechnologies))
+        : Array.from(
+            new Set([...(base.customTechnologies || []), ...(incoming.customTechnologies || [])])
+          ),
+    customCategories:
+      replace && incoming.customCategories !== undefined
+        ? Array.from(new Set(incoming.customCategories))
+        : Array.from(
+            new Set([...(base.customCategories || []), ...(incoming.customCategories || [])])
+          ),
+    customTags:
+      replace && incoming.customTags !== undefined
+        ? Array.from(new Set(incoming.customTags))
+        : Array.from(
+            new Set([...(base.customTags || []), ...(incoming.customTags || [])])
+          ),
     permissions: {
       ...base.permissions,
       ...(incoming.permissions || {}),
