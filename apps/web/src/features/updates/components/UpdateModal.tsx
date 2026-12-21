@@ -317,7 +317,7 @@ export function UpdateModal({
                   Release Notes — {updateInfo?.releaseName || `v${latestVersion}`}
                 </div>
                 <div
-                  className="bg-bg-primary border border-border-color rounded-lg p-4 max-h-[220px] overflow-y-auto text-xs leading-relaxed prose prose-invert max-w-none text-gray-300"
+                  className="bg-bg-primary border border-border-color rounded-lg p-4 max-h-[220px] overflow-y-auto text-xs leading-relaxed markdown-body prose max-w-none text-text-main"
                   dangerouslySetInnerHTML={{
                     __html:
                       typeof renderedNotes === 'string'

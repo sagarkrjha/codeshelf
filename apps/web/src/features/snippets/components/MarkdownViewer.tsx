@@ -88,7 +88,7 @@ const markedInstance = new Marked({
       const encodedCode = encodeURIComponent(text);
       const displayLang = (mappedLang || 'code').toUpperCase();
 
-      return `<div class="not-prose code-block-wrapper my-3.5 rounded-lg border border-border-color overflow-hidden bg-[#0d1117]">
+      return `<div class="not-prose code-block-wrapper my-3.5 rounded-lg border border-border-color overflow-hidden bg-code-bg">
         <div class="code-block-header px-3.5 py-1.5 bg-bg-secondary/80 border-b border-border-color flex items-center justify-between text-xs">
           <span class="font-mono text-[0.7rem] font-semibold text-text-muted tracking-wide">${displayLang}</span>
           <button type="button" class="markdown-copy-btn inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[0.75rem] text-text-muted hover:text-text-main bg-bg-primary/50 hover:bg-bg-tertiary border border-border-color/80 cursor-pointer transition-colors" data-code="${encodedCode}" title="Copy code">
@@ -192,7 +192,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
   return (
     <div
       onClick={handleContainerClick}
-      className="markdown-body prose prose-invert max-w-none text-sm text-gray-300 leading-relaxed"
+      className="markdown-body prose max-w-none text-sm text-text-main leading-relaxed"
       dangerouslySetInnerHTML={{ __html: htmlContent }}
     />
   );
