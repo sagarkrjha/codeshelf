@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. v0.3.6)'
+        description: 'Release Tag (e.g. v0.3.7)'
         required: false
-        default: 'v0.3.6'
+        default: 'v0.3.7'
 
 concurrency:
   group: release-${{ github.ref }}
@@ -55,7 +55,7 @@ jobs:
       - name: Setup Node.js with pnpm Cache
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: 'pnpm'
 
       - name: Install Linux Build Dependencies
@@ -116,7 +116,7 @@ jobs:
       - name: Setup Node.js with pnpm Cache
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: 'pnpm'
 
       - name: Install Dependencies
@@ -190,7 +190,7 @@ jobs:
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "RELEASE_TAG=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
           else
-            echo "RELEASE_TAG=v0.3.1" >> $GITHUB_OUTPUT
+            echo "RELEASE_TAG=v0.3.7" >> $GITHUB_OUTPUT
           fi
 
       - name: Publish Release to GitHub

@@ -29,7 +29,7 @@ jobs:
       - name: Setup Node.js with pnpm Cache
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: 'pnpm'
 
       - name: Install Dependencies
@@ -70,7 +70,7 @@ jobs:
       - name: Setup Node.js with pnpm Cache
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: 'pnpm'
 
       - name: Install Dependencies
