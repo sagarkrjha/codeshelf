@@ -36,19 +36,25 @@ export function useLayoutState() {
   useEffect(() => {
     try {
       localStorage.setItem('codeshelf_active_tab', activeActivityTab);
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Layout] Failed to persist active tab:', err);
+    }
   }, [activeActivityTab]);
 
   useEffect(() => {
     try {
       localStorage.setItem('codeshelf_sidebar_collapsed', String(isSidebarCollapsed));
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Layout] Failed to persist sidebar collapsed state:', err);
+    }
   }, [isSidebarCollapsed]);
 
   useEffect(() => {
     try {
       localStorage.setItem('codeshelf_list_collapsed', String(isListCollapsed));
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Layout] Failed to persist list collapsed state:', err);
+    }
   }, [isListCollapsed]);
 
   useEffect(() => {
