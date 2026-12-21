@@ -3,7 +3,7 @@
   "version": "0.3.7",
   "private": true,
   "description": "CodeShelf — Web application interface",
-  "author": "CodeShelf Team",
+  "author": "sagarkrjha <devsagarkumarjha@gmail.com>",
   "license": "MIT",
   "type": "module",
   "scripts": {
