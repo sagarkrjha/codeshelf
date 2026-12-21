@@ -167,8 +167,7 @@ export function registerAiCommands(
       });
       if (!confirmedTitle) return;
 
-      // Build comprehensive description including dynamic explanation headings if available
-      // Build comprehensive developer article description
+      // Build structured, publication-grade Markdown documentation
       const explanationParts: string[] = [];
       const primarySummary = aiResult.description || initialDesc || '';
       if (primarySummary) {
@@ -178,28 +177,37 @@ export function registerAiCommands(
       if (aiResult.explanation) {
         if (Array.isArray(aiResult.explanation.headings) && aiResult.explanation.content) {
           for (const heading of aiResult.explanation.headings) {
-            const body = aiResult.explanation.content[heading];
+            const body = aiResult.explanation.content[heading]?.trim();
             if (body) {
               const titleCase = heading
                 .replace(/([A-Z])/g, ' $1')
                 .replace(/^./, (str) => str.toUpperCase())
                 .trim();
-              explanationParts.push(`### ${titleCase}\n${body}`);
+              explanationParts.push(`### ${titleCase}\n\n${body}`);
             }
           }
         } else {
-          const { what, why, when, how } = aiResult.explanation as any;
-          if (what) explanationParts.push(`### What\n${what}`);
-          if (why) explanationParts.push(`### Why\n${why}`);
-          if (when) explanationParts.push(`### When to Use\n${when}`);
-          if (how) explanationParts.push(`### How It Works\n${how}`);
+          const legacy = aiResult.explanation as unknown as Partial<
+            Record<'what' | 'why' | 'when' | 'how', string>
+          >;
+          const sections: Array<[string, string | undefined]> = [
+            ['Overview', legacy.what],
+            ['Design Rationale', legacy.why],
+            ['Recommended Use Cases', legacy.when],
+            ['Implementation Details', legacy.how],
+          ];
+          for (const [label, body] of sections) {
+            const trimmed = body?.trim();
+            if (trimmed) {
+              explanationParts.push(`### ${label}\n\n${trimmed}`);
+            }
+          }
         }
       }
 
-      // Add full-sentence Usage Description section
       const usageSentence = aiResult.usageDescription?.trim();
       if (usageSentence) {
-        explanationParts.push(`### Usage Description\n${usageSentence}`);
+        explanationParts.push(`### Production Usage\n\n${usageSentence}`);
       }
 
       const comprehensiveDescription = explanationParts.join('\n\n');

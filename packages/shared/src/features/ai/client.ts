@@ -28,6 +28,49 @@ export function createGenAIClient(apiKey: string): GoogleGenAI {
 }
 
 /**
+ * Converts raw Gemini SDK/JSON error messages into concise, user-friendly text.
+ */
+export function formatFriendlyAiError(message: string): string {
+  const lower = message.toLowerCase();
+
+  if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand') || lower.includes('overloaded')) {
+    return 'The selected Gemini model is temporarily busy due to high demand. Please try again in a few seconds or switch models in Settings.';
+  }
+  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('rate limit') || lower.includes('quota')) {
+    return 'Gemini API rate limit or quota reached. Please wait a moment and try again.';
+  }
+  if (lower.includes('401') || lower.includes('403') || lower.includes('api_key_invalid') || lower.includes('api key not valid') || lower.includes('permission_denied')) {
+    return 'Invalid or unauthorized Gemini API key. Please verify your key in Settings.';
+  }
+  if (lower.includes('404') || lower.includes('not_found') || lower.includes('model is not found')) {
+    return 'The selected Gemini model is unavailable. Please choose another model in Settings.';
+  }
+  if (lower.includes('timeout') || lower.includes('etimedout') || lower.includes('fetch failed') || lower.includes('network')) {
+    return 'Could not reach Gemini AI. Please check your internet connection and try again.';
+  }
+
+  // Extract clean message from JSON payloads returned by the SDK
+  const jsonStart = message.indexOf('{');
+  const jsonEnd = message.lastIndexOf('}');
+  if (jsonStart >= 0 && jsonEnd > jsonStart) {
+    try {
+      const parsed = JSON.parse(message.slice(jsonStart, jsonEnd + 1)) as {
+        error?: { message?: string };
+        message?: string;
+      };
+      const extracted = parsed?.error?.message || parsed?.message;
+      if (typeof extracted === 'string' && extracted.trim()) {
+        return extracted.trim();
+      }
+    } catch {
+      // Fall through to sanitized raw message
+    }
+  }
+
+  return message.trim() || 'Something went wrong while contacting Gemini AI. Please try again.';
+}
+
+/**
  * Executes a Gemini AI call while ensuring the user's secret API key is never exposed
  * in any error messages, logs, or stack traces.
  */
@@ -41,7 +84,8 @@ export async function executeSafeAiCall<T>(
   } catch (err: unknown) {
     const rawMessage = err instanceof Error ? err.message : String(err);
     const safeMessage = sanitizeErrorMessage(rawMessage, apiKey);
-    const sanitizedError = new Error(`Gemini AI Error: ${safeMessage}`);
+    const friendlyMessage = formatFriendlyAiError(safeMessage);
+    const sanitizedError = new Error(friendlyMessage);
     if (err instanceof Error && err.stack) {
       sanitizedError.stack = sanitizeErrorMessage(err.stack, apiKey);
     }
