@@ -56,7 +56,9 @@ function sanitizeAndSaveConfigToLocalStorage(config: CodeShelfConfig): void {
     const safeConfig = { ...config };
     delete safeConfig.geminiApiKey; // STRICT: never store API key in localStorage
     localStorage.setItem(CODESHELF_CONFIG_KEY, JSON.stringify(safeConfig));
-  } catch {}
+  } catch (err) {
+    console.warn('[CodeShelf Storage] Failed to cache config in localStorage:', err);
+  }
 }
 
 // Background eagerly hydrate _configCache if in browser environment
@@ -84,7 +86,9 @@ function purgeApiKeyFromLocalStorage(): void {
         localStorage.setItem(CODESHELF_CONFIG_KEY, JSON.stringify(parsed));
       }
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[CodeShelf Storage] Failed to purge legacy API key from localStorage:', err);
+  }
 }
 
 purgeApiKeyFromLocalStorage();
@@ -128,7 +132,9 @@ export function getLocalSnippets(): Snippet[] {
           return normalized;
         }
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Storage] Failed to read snippets from localStorage:', err);
+    }
   }
 
   // 4. Default seeds as baseline before async storage loads real file data
@@ -159,7 +165,9 @@ export async function refreshSnippetsFromFS(
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         localStorage.setItem(CODESHELF_STORAGE_KEY, JSON.stringify(normalized));
-      } catch {}
+      } catch (err) {
+        console.warn('[CodeShelf Storage] Failed to cache snippets in localStorage:', err);
+      }
     }
 
     onRefreshed?.(normalized);
@@ -188,7 +196,9 @@ export function saveLocalSnippets(snippets: Snippet[]): void {
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       localStorage.setItem(CODESHELF_STORAGE_KEY, JSON.stringify(normalized));
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Storage] Failed to cache snippets in localStorage:', err);
+    }
   }
 
   // Multi-tab broadcast
@@ -231,8 +241,8 @@ export function saveLocalSnippets(snippets: Snippet[]): void {
           _snippetsCache = serverMerged;
         }
       })
-      .catch(() => {
-        // Static / offline environment — handled gracefully
+      .catch((err) => {
+        console.warn('[CodeShelf Storage] Failed to sync snippets to /api/storage/snippets:', err);
       });
   }
 }
@@ -251,7 +261,9 @@ export function subscribeToSnippetChanges(callback: (snippets: Snippet[]) => voi
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         localStorage.setItem(CODESHELF_STORAGE_KEY, JSON.stringify(normalized));
-      } catch {}
+      } catch (err) {
+        console.warn('[CodeShelf Storage] Failed to cache snippets in localStorage:', err);
+      }
     }
     callback(normalized);
   };
@@ -304,7 +316,9 @@ export function subscribeToSnippetChanges(callback: (snippets: Snippet[]) => voi
     if (!window.codeshelfApi && isFileSystemAccessSupported()) {
       refreshSnippetsFromFS((fsSnippets) => {
         updateAndNotify(fsSnippets);
-      }).catch(() => {});
+      }).catch((err) => {
+      console.warn('[CodeShelf Storage] Failed to sync config to /api/storage/config:', err);
+    });
     }
 
     // 6. Tab focus auto-sync (picks up external edits made in VS Code or Terminal)
@@ -322,16 +336,21 @@ export function subscribeToSnippetChanges(callback: (snippets: Snippet[]) => voi
       if (!window.codeshelfApi && isFileSystemAccessSupported()) {
         refreshSnippetsFromFS((fsSnippets) => {
           updateAndNotify(fsSnippets);
-        }).catch(() => {});
+        }).catch((err) => {
+      console.warn('[CodeShelf Storage] Failed to sync config to /api/storage/config:', err);
+    });
       }
     };
 
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('visibilitychange', () => {
+    const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') onFocus();
-    });
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     disposers.push(() => {
       window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     });
   }
 
@@ -349,7 +368,10 @@ export function addSnippet(input: CreateSnippetInput): Snippet {
   const now = new Date().toISOString();
   const newSnippet: Snippet = normalizeSnippetVersion({
     ...input,
-    id: `snip-${Date.now()}`,
+    id:
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `snip-${crypto.randomUUID()}`
+        : `snip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     tags: input.tags || [],
     technology: input.technology || [],
     usage: input.usage || [],
@@ -490,7 +512,9 @@ export function getLocalConfig(): CodeShelfConfig {
         _configCache = validated;
         return validated;
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Storage] Failed to read config from localStorage:', err);
+    }
   }
 
   return { ...DEFAULT_CODESHELF_CONFIG };
@@ -595,9 +619,12 @@ export async function refreshConfigFromFS(
  *
  * NOTE: User's Gemini API key is NEVER written to localStorage.
  */
-export function saveLocalConfig(incoming: Partial<CodeShelfConfig>): CodeShelfConfig {
+export function saveLocalConfig(
+  incoming: Partial<CodeShelfConfig>,
+  options?: { replaceCustomArrays?: boolean }
+): CodeShelfConfig {
   const current = getLocalConfig();
-  const merged = mergeConfig(current, incoming);
+  const merged = mergeConfig(current, incoming, options);
 
   // Update in-memory cache
   _configCache = merged;
@@ -605,11 +632,15 @@ export function saveLocalConfig(incoming: Partial<CodeShelfConfig>): CodeShelfCo
   // Save non-sensitive settings to localStorage (strips geminiApiKey)
   sanitizeAndSaveConfigToLocalStorage(merged);
 
-  // Multi-tab broadcast
+  // Multi-tab broadcast (strip geminiApiKey so secrets aren't broadcast across tabs)
   if (syncChannel) {
     try {
-      syncChannel.postMessage({ type: 'sync-config', config: merged });
-    } catch {}
+      const safeBroadcastConfig = { ...merged };
+      delete safeBroadcastConfig.geminiApiKey;
+      syncChannel.postMessage({ type: 'sync-config', config: safeBroadcastConfig });
+    } catch (err) {
+      console.warn('[CodeShelf Storage] Failed to broadcast config update:', err);
+    }
   }
 
   // 1. Electron Desktop (synchronous IPC write to ~/.codeshelf/config.json)
@@ -635,7 +666,9 @@ export function saveLocalConfig(incoming: Partial<CodeShelfConfig>): CodeShelfCo
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(merged),
-    }).catch(() => {});
+    }).catch((err) => {
+      console.warn('[CodeShelf Storage] Failed to sync config to /api/storage/config:', err);
+    });
   }
 
   return merged;
@@ -701,7 +734,9 @@ export function subscribeToConfigChanges(callback: (config: CodeShelfConfig) => 
   if (typeof window !== 'undefined' && !window.codeshelfApi && isFileSystemAccessSupported()) {
     refreshConfigFromFS((fsConfig) => {
       updateConfig(fsConfig);
-    }).catch(() => {});
+    }).catch((err) => {
+      console.warn('[CodeShelf Storage] Failed to sync config to /api/storage/config:', err);
+    });
   }
 
   return () => {

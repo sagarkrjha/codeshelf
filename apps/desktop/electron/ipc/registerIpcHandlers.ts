@@ -84,7 +84,9 @@ export function registerIpcHandlers(): void {
         await shell.openExternal(parsed.href);
         return true;
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Desktop] Failed to open external URL:', rawUrl, err);
+    }
     return false;
   });
 

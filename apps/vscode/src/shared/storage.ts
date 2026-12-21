@@ -81,7 +81,9 @@ export class SnippetsStorage {
       try {
         const fd = fs.openSync(tempPath, 'r+');
         try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-      } catch {}
+      } catch (fsyncErr) {
+        console.warn('CodeShelf: fsync durability barrier failed:', fsyncErr);
+      }
 
       // Retry swap on Windows lock contention
       const backoff = [10, 25, 50];
@@ -96,7 +98,9 @@ export class SnippetsStorage {
           if (isWinLock && attempt < 3) {
             try {
               if (fs.existsSync(PRIMARY_SNIPPETS_FILE)) fs.unlinkSync(PRIMARY_SNIPPETS_FILE);
-            } catch {}
+            } catch (unlinkErr) {
+              console.warn('CodeShelf: Failed to remove locked snippets file before retry:', unlinkErr);
+            }
             const start = Date.now();
             const delay = backoff[attempt] ?? 50;
             while (Date.now() - start < delay) {}
@@ -109,7 +113,11 @@ export class SnippetsStorage {
       if (!swapped) {
         fs.writeFileSync(PRIMARY_SNIPPETS_FILE, data, 'utf-8');
         if (fs.existsSync(tempPath)) {
-          try { fs.unlinkSync(tempPath); } catch {}
+          try {
+            fs.unlinkSync(tempPath);
+          } catch (unlinkErr) {
+            console.warn('CodeShelf: Failed to clean up temp snippets file:', tempPath, unlinkErr);
+          }
         }
       }
     } catch (err) {

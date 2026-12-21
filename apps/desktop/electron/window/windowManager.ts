@@ -111,7 +111,9 @@ export function createMainWindow(options: WindowOptions): BrowserWindow {
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
         shell.openExternal(parsed.href);
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf Desktop] Blocked invalid external window URL:', targetUrl, err);
+    }
     return { action: 'deny' };
   });
 

@@ -77,7 +77,9 @@ async function idbDel(key: string): Promise<void> {
       req.onsuccess = () => resolve();
       req.onerror = () => reject(req.error);
     });
-  } catch {}
+  } catch (err) {
+    console.warn('[CodeShelf FS] Failed to delete IndexedDB key:', key, err);
+  }
 }
 
 // ─── Feature detection ────────────────────────────────────────────────────────
@@ -154,7 +156,9 @@ export async function promptDirectoryPicker(): Promise<FileSystemDirectoryHandle
           lastGrantedAt: new Date().toISOString(),
         },
       });
-    } catch {}
+    } catch (err) {
+      console.warn('[CodeShelf FS] Failed to persist permission grant to config.json:', err);
+    }
 
     return handle;
   } catch (err: any) {
