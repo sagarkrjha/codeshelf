@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
   Key,
@@ -31,6 +31,23 @@ export function GeminiApiKeyModal({ isOpen, onClose, onSaved }: GeminiApiKeyModa
   const [showKey, setShowKey] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      const latest = getLocalConfig();
+      setApiKeyInput(latest.geminiApiKey || '');
+      setSelectedModel(latest.geminiModel || DEFAULT_GEMINI_MODEL);
+      setErrorMsg('');
+      setSuccessMsg('');
+    }
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -57,7 +74,9 @@ export function GeminiApiKeyModal({ isOpen, onClose, onSaved }: GeminiApiKeyModa
     });
     setSuccessMsg('Gemini settings saved safely in ~/.codeshelf/config.json! ✨');
 
-    setTimeout(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
       setSuccessMsg('');
       if (onSaved) onSaved();
       onClose();
@@ -68,7 +87,9 @@ export function GeminiApiKeyModal({ isOpen, onClose, onSaved }: GeminiApiKeyModa
     saveLocalConfig({ geminiApiKey: undefined });
     setApiKeyInput('');
     setSuccessMsg('Gemini API key removed from config.');
-    setTimeout(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
       setSuccessMsg('');
       if (onSaved) onSaved();
     }, 1200);
