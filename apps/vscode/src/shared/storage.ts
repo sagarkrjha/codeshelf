@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import * as crypto from 'node:crypto';
 import type { Snippet, CodeShelfConfig } from '@codeshelf/shared';
 import {
   SEED_SNIPPETS,
@@ -39,10 +40,11 @@ function isProcessAlive(pid: number): boolean {
 
 function withFileLock<T>(targetPath: string, fn: () => T): T {
   const lockPath = `${targetPath}.lock`;
+  const token = `${process.pid}:${crypto.randomUUID()}:${Date.now()}`;
   let fd: number | null = null;
   try {
     fd = fs.openSync(lockPath, 'wx');
-    fs.writeFileSync(fd, `${process.pid}:${Date.now()}`, 'utf-8');
+    fs.writeFileSync(fd, token, 'utf-8');
   } catch (err: unknown) {
     const code = (err as { code?: string }).code;
     if (code === 'EEXIST') {
@@ -51,7 +53,6 @@ function withFileLock<T>(targetPath: string, fn: () => T): T {
         const raw = fs.readFileSync(lockPath, 'utf-8').trim();
         const pid = Number(raw.split(':')[0]);
         if (Number.isInteger(pid) && pid > 0) {
-          // Only reclaim if the owning process is definitely no longer alive
           shouldBreakLock = !isProcessAlive(pid);
         } else {
           const stat = fs.statSync(lockPath);
@@ -64,7 +65,7 @@ function withFileLock<T>(targetPath: string, fn: () => T): T {
       if (shouldBreakLock) {
         fs.unlinkSync(lockPath);
         fd = fs.openSync(lockPath, 'wx');
-        fs.writeFileSync(fd, `${process.pid}:${Date.now()}`, 'utf-8');
+        fs.writeFileSync(fd, token, 'utf-8');
       } else {
         throw new Error(`Storage file is currently locked by another active process: ${targetPath}`);
       }
@@ -79,7 +80,10 @@ function withFileLock<T>(targetPath: string, fn: () => T): T {
       try { fs.closeSync(fd); } catch (e) { console.warn('CodeShelf: Failed to close lock fd:', e); }
     }
     try {
-      if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
+      // Verify ownership token before removing the lock so a new owner's lock is never deleted.
+      if (fs.existsSync(lockPath) && fs.readFileSync(lockPath, 'utf-8').trim() === token) {
+        fs.unlinkSync(lockPath);
+      }
     } catch (e) { console.warn('CodeShelf: Failed to remove lockfile:', lockPath, e); }
   }
 }
@@ -133,7 +137,8 @@ export class SnippetsStorage {
         const finalSnippets = options?.skipMerge
           ? snippets
           : (() => {
-              const diskSnippets = this.getSnippets();
+              if (!fs.existsSync(PRIMARY_SNIPPETS_FILE)) return snippets;
+              const diskSnippets = this.readExistingSnippetsStrict();
               return diskSnippets.length > 0 ? mergeSnippets(diskSnippets, snippets).merged : snippets;
             })();
 

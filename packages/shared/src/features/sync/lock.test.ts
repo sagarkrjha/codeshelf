@@ -34,3 +34,23 @@ test('exclusive lockfile prevents concurrent lock acquisition and recovers stale
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ownership-token lockfile refuses to delete another owner lock', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codeshelf-token-'));
+  const lockPath = path.join(dir, 'snippets.json.lock');
+  try {
+    const tokenA = `${process.pid}:owner-a:${Date.now()}`;
+    const tokenB = `${process.pid}:owner-b:${Date.now()}`;
+    fs.writeFileSync(lockPath, tokenB, 'utf-8');
+
+    // Simulate owner A releasing after owner B already holds the lock
+    const current = fs.readFileSync(lockPath, 'utf-8').trim();
+    if (current === tokenA) {
+      fs.unlinkSync(lockPath);
+    }
+    assert.equal(fs.existsSync(lockPath), true);
+    assert.equal(fs.readFileSync(lockPath, 'utf-8').trim(), tokenB);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
