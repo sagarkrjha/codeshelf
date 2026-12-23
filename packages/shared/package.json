@@ -1,6 +1,6 @@
 {
   "name": "@codeshelf/shared",
-  "version": "0.4.1",
+  "version": "1.0.0",
   "private": true,
   "description": "Shared types, schemas, and utilities for CodeShelf",
   "author": "sagarkrjha <devsagarkumarjha@gmail.com>",
