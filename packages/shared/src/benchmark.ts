@@ -165,7 +165,7 @@ export function UserProfile({ userId }: { userId: string }) {
   }, 5000);
 
   runBenchmark('rankSnippetsByQuery (over 50 snippets)', () => {
-    rankSnippetsByQuery('react hooks data fetching', sampleSnippetsList as any);
+    rankSnippetsByQuery('react hooks data fetching', sampleSnippetsList);
   }, 1000);
 
   // 5. Markdown Serialization & Parsing

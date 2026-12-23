@@ -1,3 +1,9 @@
+import {
+  getInitialMarkdownTemplate,
+  getSnippetTemplateByType,
+  updateMarkdownMetadata,
+} from "./snippetMarkdownHelpers";
+
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { Snippet, CreateSnippetInput } from '@codeshelf/shared';
 import {
@@ -7,42 +13,22 @@ import {
   extractCategorySubcategories,
   serializeSnippetToMarkdown,
   parseMarkdownToSnippet,
-  aiAutofillFromCode,
-  aiGenerateCommitMessage,
   normalizeTags,
   normalizeTechnologies,
   canonicalizeLanguage,
-  inferDescriptiveBlockTitle,
 } from '@codeshelf/shared';
-import { MarkdownViewer } from './MarkdownViewer';
-import { getLocalConfig, getOrFetchGeminiApiKey } from '../../storage/storage';
+import { SnippetEditorToolbar } from './SnippetEditorToolbar';
+import { SnippetModalPreview } from './SnippetModalPreview';
+import { SnippetMetadataBar } from './SnippetMetadataBar';
+import { useMarkdownFormatting } from '../hooks/useMarkdownFormatting';
+import { generateSnippetCommitNote, resolveGeminiConfig, runAiAutofillMarkdown } from '../hooks/useSnippetAiActions';
 import { GeminiApiKeyModal } from '../../ai';
 import {
   Wand2,
   Sparkles,
   Check,
-
   X,
-  Heading1,
-  Heading2,
-  Heading3,
-  Bold,
-  Italic,
-  Strikethrough,
-  Highlighter,
-  Code,
-  List,
-  ListOrdered,
-  CheckSquare,
-  Quote,
-  Table,
-  Columns,
-  Eye,
-  Edit3,
   FileText,
-  Minus,
-  Clock,
-  HardDrive,
 } from 'lucide-react';
 
 interface SnippetModalProps {
@@ -52,131 +38,6 @@ interface SnippetModalProps {
   initialCategory?: string;
   onClose: () => void;
   onSave: (input: CreateSnippetInput & { changeSummary?: string }) => void;
-}
-
-function getInitialMarkdownTemplate(category = 'General', language = 'typescript'): string {
-  return `---
-category: "${category}"
-tags: ["example"]
----
-
-# New Snippet
-
-Brief description, intuition, or usage notes...
-
-## Implementation
-
-\`\`\`${language}
-function solution() {
-  // Implementation code here
-}
-\`\`\`
-
-## Complexity
-- **Time**: O(1)
-- **Space**: O(1)
-`;
-}
-
-function updateMarkdownMetadata(
-  content: string,
-  updates: {
-    category?: string;
-    subcategory?: string;
-    tags?: string[];
-    usage?: string[];
-    technology?: string[];
-    complexity?: { time?: string; space?: string };
-  }
-): string {
-  const frontmatterMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
-  if (!frontmatterMatch) {
-    const lines = ['---'];
-    if (updates.category) lines.push(`category: ${JSON.stringify(updates.category)}`);
-    if (updates.subcategory) lines.push(`subcategory: ${JSON.stringify(updates.subcategory)}`);
-    if (updates.tags && updates.tags.length > 0) {
-      lines.push(`tags: [${updates.tags.map((t) => JSON.stringify(t)).join(', ')}]`);
-    }
-    if (updates.usage && updates.usage.length > 0) {
-      lines.push(`usage: [${updates.usage.map((u) => JSON.stringify(u)).join(', ')}]`);
-    }
-    if (updates.technology && updates.technology.length > 0) {
-      lines.push(`technology: [${updates.technology.map((t) => JSON.stringify(t)).join(', ')}]`);
-    }
-    if (updates.complexity?.time) lines.push(`complexity_time: ${JSON.stringify(updates.complexity.time)}`);
-    if (updates.complexity?.space) lines.push(`complexity_space: ${JSON.stringify(updates.complexity.space)}`);
-    lines.push('---', '');
-    return `${lines.join('\n')}\n${content}`;
-  }
-
-  const rawFm = frontmatterMatch[1]!;
-  const body = content.slice(frontmatterMatch[0].length);
-  const fmLines = rawFm.split(/\r?\n/);
-  const updatedLines: string[] = [];
-  const handled = new Set<string>();
-
-  for (const line of fmLines) {
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) {
-      updatedLines.push(line);
-      continue;
-    }
-    const key = line.slice(0, colonIdx).trim();
-    if (key === 'category' && updates.category !== undefined) {
-      handled.add('category');
-      updatedLines.push(`category: ${JSON.stringify(updates.category)}`);
-    } else if (key === 'subcategory' && updates.subcategory !== undefined) {
-      handled.add('subcategory');
-      if (updates.subcategory.trim()) {
-        updatedLines.push(`subcategory: ${JSON.stringify(updates.subcategory.trim())}`);
-      }
-    } else if (key === 'tags' && updates.tags !== undefined) {
-      handled.add('tags');
-      updatedLines.push(`tags: [${updates.tags.map((t) => JSON.stringify(t)).join(', ')}]`);
-    } else if (key === 'usage' && updates.usage !== undefined) {
-      handled.add('usage');
-      if (updates.usage.length > 0) {
-        updatedLines.push(`usage: [${updates.usage.map((u) => JSON.stringify(u)).join(', ')}]`);
-      }
-    } else if (key === 'technology' && updates.technology !== undefined) {
-      handled.add('technology');
-      if (updates.technology.length > 0) {
-        updatedLines.push(`technology: [${updates.technology.map((t) => JSON.stringify(t)).join(', ')}]`);
-      }
-    } else if (key === 'complexity_time' && updates.complexity?.time !== undefined) {
-      handled.add('complexity_time');
-      updatedLines.push(`complexity_time: ${JSON.stringify(updates.complexity.time)}`);
-    } else if (key === 'complexity_space' && updates.complexity?.space !== undefined) {
-      handled.add('complexity_space');
-      updatedLines.push(`complexity_space: ${JSON.stringify(updates.complexity.space)}`);
-    } else {
-      updatedLines.push(line);
-    }
-  }
-
-  if (updates.category !== undefined && !handled.has('category')) {
-    updatedLines.push(`category: ${JSON.stringify(updates.category)}`);
-  }
-  if (updates.subcategory !== undefined && !handled.has('subcategory') && updates.subcategory && updates.subcategory.trim()) {
-    updatedLines.push(`subcategory: ${JSON.stringify(updates.subcategory.trim())}`);
-  }
-  if (updates.tags !== undefined && !handled.has('tags') && updates.tags.length > 0) {
-    updatedLines.push(`tags: [${updates.tags.map((t) => JSON.stringify(t)).join(', ')}]`);
-  }
-  if (updates.usage !== undefined && !handled.has('usage') && updates.usage.length > 0) {
-    updatedLines.push(`usage: [${updates.usage.map((u) => JSON.stringify(u)).join(', ')}]`);
-  }
-  if (updates.technology !== undefined && !handled.has('technology') && updates.technology.length > 0) {
-    updatedLines.push(`technology: [${updates.technology.map((t) => JSON.stringify(t)).join(', ')}]`);
-  }
-  if (updates.complexity?.time && !handled.has('complexity_time')) {
-    updatedLines.push(`complexity_time: ${JSON.stringify(updates.complexity.time)}`);
-  }
-  if (updates.complexity?.space && !handled.has('complexity_space')) {
-    updatedLines.push(`complexity_space: ${JSON.stringify(updates.complexity.space)}`);
-  }
-
-  return `---\n${updatedLines.join('\n')}\n---\n${body}`;
 }
 
 export function SnippetModal({
@@ -257,242 +118,15 @@ export function SnippetModal({
     return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
   }, [markdown]);
 
-  // Helper for inserting markdown text around current selection
-  const insertFormatting = (before: string, after = '', defaultText = '') => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = markdown;
-    const selected = text.substring(start, end) || defaultText;
-    const replacement = `${before}${selected}${after}`;
-
-    const next = text.substring(0, start) + replacement + text.substring(end);
-    setMarkdown(next);
-
-    setTimeout(() => {
-      textarea.focus();
-      textarea.setSelectionRange(start + before.length, start + before.length + selected.length);
-    }, 0);
-  };
-
-  // Helper for prefixing line (headers, lists, quotes)
-  const insertLinePrefix = (prefix: string) => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = markdown;
-
-    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-    const lineEnd = text.indexOf('\n', end);
-    const line = text.substring(lineStart, lineEnd === -1 ? text.length : lineEnd);
-
-    const updatedLine = line.startsWith(prefix) ? line.slice(prefix.length) : `${prefix}${line}`;
-    const next = text.substring(0, lineStart) + updatedLine + (lineEnd === -1 ? '' : text.substring(lineEnd));
-    setMarkdown(next);
-
-    setTimeout(() => {
-      textarea.focus();
-      const newPos = lineStart + updatedLine.length;
-      textarea.setSelectionRange(newPos, newPos);
-    }, 0);
-  };
-
-  // Smart keyboard shortcuts in Markdown editor
-  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    // Ctrl/Cmd + B for Bold
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
-      e.preventDefault();
-      insertFormatting('**', '**', 'bold text');
-      return;
-    }
-
-    // Ctrl/Cmd + I for Italic
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') {
-      e.preventDefault();
-      insertFormatting('*', '*', 'italic text');
-      return;
-    }
-
-    // Tab key for 2-space indentation
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
-
-      if (e.shiftKey) {
-        // Shift+Tab: outdent
-        const text = markdown;
-        const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-        if (text.startsWith('  ', lineStart)) {
-          const next = text.substring(0, lineStart) + text.substring(lineStart + 2);
-          setMarkdown(next);
-          setTimeout(() => {
-            textarea.focus();
-            textarea.setSelectionRange(Math.max(start - 2, lineStart), Math.max(end - 2, lineStart));
-          }, 0);
-        }
-      } else {
-        // Tab: indent 2 spaces
-        const next = markdown.substring(0, start) + '  ' + markdown.substring(end);
-        setMarkdown(next);
-        setTimeout(() => {
-          textarea.focus();
-          textarea.setSelectionRange(start + 2, start + 2);
-        }, 0);
-      }
-      return;
-    }
-
-    // Enter key auto-continues lists
-    if (e.key === 'Enter') {
-      const start = textarea.selectionStart;
-      const text = markdown;
-      const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-      const line = text.substring(lineStart, start);
-
-      const bulletMatch = line.match(/^(\s*)([-*+] )/);
-      const numMatch = line.match(/^(\s*)(\d+)\. /);
-      const taskMatch = line.match(/^(\s*)(- \[[ xX]\] )/);
-
-      if (taskMatch) {
-        if (line.trim() === '- [ ]' || line.trim() === '- [x]') {
-          e.preventDefault();
-          const next = text.substring(0, lineStart) + text.substring(start);
-          setMarkdown(next);
-          setTimeout(() => {
-            textarea.focus();
-            textarea.setSelectionRange(lineStart, lineStart);
-          }, 0);
-          return;
-        }
-        e.preventDefault();
-        const prefix = taskMatch[1] + '- [ ] ';
-        const next = text.substring(0, start) + '\n' + prefix + text.substring(start);
-        setMarkdown(next);
-        setTimeout(() => {
-          textarea.focus();
-          textarea.setSelectionRange(start + 1 + prefix.length, start + 1 + prefix.length);
-        }, 0);
-        return;
-      }
-
-      if (numMatch && numMatch[1] !== undefined && numMatch[2] !== undefined) {
-        const num = parseInt(numMatch[2], 10);
-        if (line.trim() === `${num}.`) {
-          e.preventDefault();
-          const next = text.substring(0, lineStart) + text.substring(start);
-          setMarkdown(next);
-          setTimeout(() => {
-            textarea.focus();
-            textarea.setSelectionRange(lineStart, lineStart);
-          }, 0);
-          return;
-        }
-        e.preventDefault();
-        const prefix = `${numMatch[1]}${num + 1}. `;
-        const next = text.substring(0, start) + '\n' + prefix + text.substring(start);
-        setMarkdown(next);
-        setTimeout(() => {
-          textarea.focus();
-          textarea.setSelectionRange(start + 1 + prefix.length, start + 1 + prefix.length);
-        }, 0);
-        return;
-      }
-
-      if (bulletMatch && bulletMatch[1] !== undefined && bulletMatch[2] !== undefined) {
-        if (line.trim() === bulletMatch[2].trim()) {
-          e.preventDefault();
-          const next = text.substring(0, lineStart) + text.substring(start);
-          setMarkdown(next);
-          setTimeout(() => {
-            textarea.focus();
-            textarea.setSelectionRange(lineStart, lineStart);
-          }, 0);
-          return;
-        }
-        e.preventDefault();
-        const prefix = bulletMatch[1] + bulletMatch[2];
-        const next = text.substring(0, start) + '\n' + prefix + text.substring(start);
-        setMarkdown(next);
-        setTimeout(() => {
-          textarea.focus();
-          textarea.setSelectionRange(start + 1 + prefix.length, start + 1 + prefix.length);
-        }, 0);
-      }
-    }
-  };
+  const { insertFormatting, insertLinePrefix, handleEditorKeyDown } = useMarkdownFormatting({
+    markdown,
+    setMarkdown,
+    textareaRef,
+  });
 
   // Insert template helpers
   const handleInsertTemplate = (type: 'react' | 'backend' | 'algorithm') => {
-    let tpl = '';
-    if (type === 'react') {
-      tpl = `---
-category: "React"
-subcategory: "Hooks"
-tags: ["react", "hook", "ui"]
----
-
-# useExampleHook
-
-Custom React hook documentation and usage instructions.
-
-## Implementation
-
-\`\`\`typescript
-import { useState, useEffect } from 'react';
-
-export function useExampleHook<T>(initialValue: T) {
-  const [state, setState] = useState<T>(initialValue);
-  return [state, setState] as const;
-}
-\`\`\`
-
-## Usage
-- Reusable across UI components
-`;
-    } else if (type === 'backend') {
-      tpl = `---
-category: "Backend"
-subcategory: "API"
-tags: ["node", "express", "api"]
----
-
-# API Route Handler
-
-Handles HTTP requests with validation and structured JSON response.
-
-## Implementation
-
-\`\`\`typescript
-import { Request, Response } from 'express';
-
-export async function handleRequest(req: Request, res: Response) {
-  try {
-    const { id } = req.params;
-    return res.status(200).json({ success: true, id });
-  } catch (error) {
-    return res.status(500).json({ error: 'Server error' });
-  }
-}
-\`\`\`
-`;
-    } else {
-      tpl = `# Snippet Title
-
-Write your description, documentation, or intuition here...
-
-\`\`\`typescript
-// Code here
-\`\`\`
-`;
-    }
+    const tpl = getSnippetTemplateByType(type);
 
     if (markdown.trim() && markdown.trim() !== getInitialMarkdownTemplate().trim()) {
       if (!window.confirm(`Replace current document with the ${type} template?`)) {
@@ -553,185 +187,23 @@ Write your description, documentation, or intuition here...
   };
 
   // Gemini AI Autofill from Code
+  // Gemini AI Autofill Markdown
   const handleAiAutofillMarkdown = async () => {
-    let config = getLocalConfig();
-    let apiKey = config.geminiApiKey?.trim();
-    if (!apiKey) {
-      apiKey = (await getOrFetchGeminiApiKey())?.trim();
-      config = getLocalConfig();
-    }
-    if (!apiKey) {
+    const gemini = await resolveGeminiConfig();
+    if (!gemini) {
       setShowApiKeyModal(true);
       return;
     }
 
-    const parsed = parseMarkdownToSnippet(markdown);
-    if (!parsed.code.trim()) {
-      setErrorMsg('Please include a code block (```language ... ```) in your markdown document for AI analysis.');
-      return;
-    }
     setErrorMsg('');
     setIsAiLoading(true);
-
-    // If multiple code blocks exist in the markdown, send the full markdown so the AI receives all code blocks
-    const codeForAi = (parsed.codeBlocks && parsed.codeBlocks.length > 1) ? markdown : parsed.code;
-
     try {
-      const aiResult = await aiAutofillFromCode({
-        code: codeForAi,
-        language: parsed.language || 'typescript',
-        apiKey,
-        model: config.geminiModel,
-        previousMetadata: snippet ? {
-          title: snippet.title,
-          category: snippet.category,
-          subcategory: snippet.subcategory,
-          tags: snippet.tags,
-          technology: snippet.technology,
-          usage: snippet.usage,
-          complexity: snippet.complexity,
-        } : undefined,
-      });
-
-      // Build comprehensive developer article description
-      const explanationParts: string[] = [];
-      const primarySummary = aiResult.description || parsed.description || '';
-      if (primarySummary) {
-        explanationParts.push(primarySummary);
-      }
-
-      if (aiResult.explanation) {
-        if (Array.isArray(aiResult.explanation.headings) && aiResult.explanation.content) {
-          for (const heading of aiResult.explanation.headings) {
-            const body = aiResult.explanation.content[heading];
-            if (body) {
-              const titleCase = heading
-                .replace(/([A-Z])/g, ' $1')
-                .replace(/^./, (str) => str.toUpperCase())
-                .trim();
-              explanationParts.push(`### ${titleCase}\n${body}`);
-            }
-          }
-        } else {
-          const { what, why, when, how } = aiResult.explanation as any;
-          if (what) explanationParts.push(`### What\n${what}`);
-          if (why) explanationParts.push(`### Why\n${why}`);
-          if (when) explanationParts.push(`### When to Use\n${when}`);
-          if (how) explanationParts.push(`### How It Works\n${how}`);
-        }
-      }
-
-      // Add full-sentence Usage Description section
-      const usageSentence = aiResult.usageDescription?.trim();
-      if (usageSentence) {
-        explanationParts.push(`### Usage Description\n${usageSentence}`);
-      }
-
-      const comprehensiveDescription = explanationParts.join('\n\n');
-
-      const updated: Snippet = {
-        id: snippet?.id || 'temp',
-        title: aiResult.title || parsed.title,
-        language: parsed.language || 'typescript',
-        code: parsed.code,
-        codeBlocks: parsed.codeBlocks,
-        description: comprehensiveDescription,
-        category: aiResult.category || parsed.category || 'Algorithms',
-        subcategory: aiResult.subcategory || parsed.subcategory,
-        tags: aiResult.tags.length > 0 ? aiResult.tags : parsed.tags,
-        technology: aiResult.technology.length > 0 ? aiResult.technology : parsed.technology,
-        usage: aiResult.usage.length > 0 ? aiResult.usage : parsed.usage,
-        complexity: aiResult.complexity || parsed.complexity,
-        version: snippet?.version || 1,
-        createdAt: snippet?.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      // Construct article markdown:
-      // When multiple code blocks exist, weave the article flow cleanly
-      if (parsed.codeBlocks && parsed.codeBlocks.length > 1 && aiResult.explanation?.content) {
-        const fm = [
-          '---',
-          `title: ${JSON.stringify(updated.title)}`,
-          `language: ${updated.language}`,
-          `category: ${JSON.stringify(updated.category)}`,
-          updated.subcategory ? `subcategory: ${JSON.stringify(updated.subcategory)}` : '',
-          updated.tags.length > 0 ? `tags: [${updated.tags.map((t) => JSON.stringify(t)).join(', ')}]` : '',
-          updated.technology && updated.technology.length > 0 ? `technology: [${updated.technology.map((t) => JSON.stringify(t)).join(', ')}]` : '',
-          updated.usage && updated.usage.length > 0 ? `usage: [${updated.usage.map((u) => JSON.stringify(u)).join(', ')}]` : '',
-          updated.complexity?.time ? `time: ${JSON.stringify(updated.complexity.time)}` : '',
-          updated.complexity?.space ? `space: ${JSON.stringify(updated.complexity.space)}` : '',
-          '---',
-        ].filter(Boolean).join('\n');
-
-        const articleLines: string[] = [fm, '', `# ${updated.title}`, ''];
-        if (primarySummary) {
-          articleLines.push(primarySummary, '');
-        }
-
-        const headings = aiResult.explanation.headings || [];
-        const contentMap = aiResult.explanation.content;
-        // Section 1 (problem / motivation) before blocks
-        if (headings[0] && contentMap[headings[0]]) {
-          const title = headings[0].replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()).trim();
-          articleLines.push(`### ${title}`, contentMap[headings[0]]!, '');
-        }
-
-        // Weave blocks with intermediate explanations
-        for (let i = 0; i < parsed.codeBlocks.length; i++) {
-          const block = parsed.codeBlocks[i]!;
-          const blockTitle = block.name || inferDescriptiveBlockTitle(block.code, block.language, i);
-          articleLines.push(`### ${blockTitle}`, '');
-          articleLines.push(`\`\`\`${block.language || updated.language}`);
-          articleLines.push(block.code.trim());
-          articleLines.push('```', '');
-
-          // Insert Section 2 (mechanism/data flow) between first and second block
-          if (i === 0 && headings[1] && contentMap[headings[1]]) {
-            const title = headings[1].replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()).trim();
-            articleLines.push(`### ${title}`, contentMap[headings[1]]!, '');
-          }
-        }
-
-        // Section 3 (inputs/contract/edge cases)
-        if (headings[2] && contentMap[headings[2]]) {
-          const title = headings[2].replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()).trim();
-          articleLines.push(`### ${title}`, contentMap[headings[2]]!, '');
-        }
-
-        // Section 4 (tradeoffs/limits)
-        if (headings[3] && contentMap[headings[3]]) {
-          const title = headings[3].replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()).trim();
-          articleLines.push(`### ${title}`, contentMap[headings[3]]!, '');
-        }
-
-        // Usage Description as complete sentences
-        if (usageSentence) {
-          articleLines.push('## Usage Description', usageSentence, '');
-        } else if (updated.usage && updated.usage.length > 0) {
-          articleLines.push('## Usage');
-          for (const u of updated.usage) {
-            articleLines.push(`- ${u}`);
-          }
-          articleLines.push('');
-        }
-
-        // Complexity
-        if (updated.complexity?.time || updated.complexity?.space) {
-          articleLines.push('## Complexity');
-          if (updated.complexity.time) articleLines.push(`- **Time**: ${updated.complexity.time}`);
-          if (updated.complexity.space) articleLines.push(`- **Space**: ${updated.complexity.space}`);
-          articleLines.push('');
-        }
-
-        setMarkdown(articleLines.join('\n'));
-      } else {
-        setMarkdown(serializeSnippetToMarkdown({ ...updated, markdown: undefined }));
-      }
+      const nextMarkdown = await runAiAutofillMarkdown(markdown, snippet, gemini);
+      setMarkdown(nextMarkdown);
       setNoticeMsg('✨ Snippet successfully enriched with AI analysis!');
       setTimeout(() => setNoticeMsg(''), 3500);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Gemini AI autofill failed.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gemini AI autofill failed.');
     } finally {
       setIsAiLoading(false);
     }
@@ -739,38 +211,20 @@ Write your description, documentation, or intuition here...
 
   // Gemini AI Commit Note Generator
   const handleAiGenerateCommit = async () => {
-    let config = getLocalConfig();
-    let apiKey = config.geminiApiKey?.trim();
-    if (!apiKey) {
-      apiKey = (await getOrFetchGeminiApiKey())?.trim();
-      config = getLocalConfig();
-    }
-    if (!apiKey) {
+    const gemini = await resolveGeminiConfig();
+    if (!gemini) {
       setShowApiKeyModal(true);
-      return;
-    }
-
-    const parsed = parseMarkdownToSnippet(markdown);
-    if (!parsed.code.trim()) {
-      setErrorMsg('Cannot generate commit note without code in the snippet.');
       return;
     }
 
     setIsAiCommitLoading(true);
     try {
-      const note = await aiGenerateCommitMessage({
-        currentCode: parsed.code,
-        previousCode: snippet?.code,
-        language: parsed.language,
-        title: parsed.title,
-        apiKey,
-        model: config.geminiModel,
-      });
+      const note = await generateSnippetCommitNote(markdown, snippet, gemini);
       setChangeSummary(note);
       setNoticeMsg('Generated commit note with Gemini AI! ✨');
       setTimeout(() => setNoticeMsg(''), 2500);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to generate commit note with Gemini AI.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to generate commit note with Gemini AI.');
     } finally {
       setIsAiCommitLoading(false);
     }
@@ -907,299 +361,38 @@ Write your description, documentation, or intuition here...
           <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden min-h-0">
             <div className="flex-1 flex flex-col overflow-hidden">
               {/* Notion-Style Formatting Toolbar */}
-              <div className="px-3.5 py-1.5 border-b border-border-color bg-bg-secondary flex items-center justify-between gap-2 flex-wrap shrink-0">
-                {/* Formatting Tools */}
-                <div className="flex items-center gap-1 flex-wrap">
-                  {/* Headings */}
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertLinePrefix('# ')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Heading 1 (# )"
-                  >
-                    <Heading1 size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertLinePrefix('## ')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Heading 2 (## )"
-                  >
-                    <Heading2 size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertLinePrefix('### ')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Heading 3 (### )"
-                  >
-                    <Heading3 size={15} />
-                  </button>
-
-                  <span className="w-px h-4 bg-border-color mx-1" />
-
-                  {/* Inline styles */}
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertFormatting('**', '**', 'bold text')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Bold (Ctrl+B)"
-                  >
-                    <Bold size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertFormatting('*', '*', 'italic text')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Italic (Ctrl+I)"
-                  >
-                    <Italic size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertFormatting('~~', '~~', 'strikethrough')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Strikethrough (~~text~~)"
-                  >
-                    <Strikethrough size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertFormatting('==', '==', 'highlighted text')}
-                    className="p-1 rounded text-amber-400/80 hover:text-amber-300 hover:bg-bg-tertiary"
-                    title="Highlight text (==text==)"
-                  >
-                    <Highlighter size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertFormatting('`', '`', 'code')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary font-mono text-xs px-1.5"
-                    title="Inline code (`code`)"
-                  >
-                    &lt;/&gt;
-                  </button>
-
-                  <span className="w-px h-4 bg-border-color mx-1" />
-
-                  {/* Code block */}
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertFormatting('```typescript\n', '\n```', '// code here')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Code Block (```lang)"
-                  >
-                    <Code size={15} />
-                  </button>
-
-                  {/* Lists */}
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertLinePrefix('- ')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Bullet List (- )"
-                  >
-                    <List size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertLinePrefix('1. ')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Numbered List (1. )"
-                  >
-                    <ListOrdered size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertLinePrefix('- [ ] ')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Task Checklist (- [ ])"
-                  >
-                    <CheckSquare size={15} />
-                  </button>
-
-                  <span className="w-px h-4 bg-border-color mx-1" />
-
-                  {/* Quote, Table, Divider */}
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertLinePrefix('> ')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Blockquote (> )"
-                  >
-                    <Quote size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() =>
-                      insertFormatting(
-                        '\n| Column 1 | Column 2 |\n| :--- | :--- |\n| Value 1 | Value 2 |\n',
-                        ''
-                      )
-                    }
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Markdown Table"
-                  >
-                    <Table size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertFormatting('\n---\n')}
-                    className="p-1 rounded text-text-muted hover:text-text-main hover:bg-bg-tertiary"
-                    title="Divider (---)"
-                  >
-                    <Minus size={15} />
-                  </button>
-
-                  <span className="w-px h-4 bg-border-color mx-1" />
-
-                  {/* Insert Templates */}
-                  <div className="flex items-center gap-1 text-xs text-text-muted">
-                    <span>Templates:</span>
-                    <button
-                      type="button"
-                      onClick={() => handleInsertTemplate('algorithm')}
-                      className="px-1.5 py-0.5 rounded bg-bg-tertiary hover:text-text-main text-[0.7rem]"
-                    >
-                      Algorithm
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleInsertTemplate('react')}
-                      className="px-1.5 py-0.5 rounded bg-bg-tertiary hover:text-text-main text-[0.7rem]"
-                    >
-                      React
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleInsertTemplate('backend')}
-                      className="px-1.5 py-0.5 rounded bg-bg-tertiary hover:text-text-main text-[0.7rem]"
-                    >
-                      API
-                    </button>
-                  </div>
-                </div>
-
-                {/* View Mode Controls: Edit | Split | Preview */}
-                <div className="flex items-center bg-bg-primary p-0.5 rounded border border-border-color shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setMarkdownView('edit')}
-                    className={`text-xs px-2 py-0.5 rounded font-medium transition-colors ${
-                      markdownView === 'edit'
-                        ? 'bg-accent text-white shadow-xs'
-                        : 'text-text-muted hover:text-text-main'
-                    }`}
-                    title="Full editor view"
-                  >
-                    <Edit3 size={12} className="inline mr-1" /> Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMarkdownView('split')}
-                    className={`text-xs px-2 py-0.5 rounded font-medium transition-colors ${
-                      markdownView === 'split'
-                        ? 'bg-accent text-white shadow-xs'
-                        : 'text-text-muted hover:text-text-main'
-                    }`}
-                    title="Side-by-side editor and live preview"
-                  >
-                    <Columns size={12} className="inline mr-1" /> Split
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMarkdownView('preview')}
-                    className={`text-xs px-2 py-0.5 rounded font-medium transition-colors ${
-                      markdownView === 'preview'
-                        ? 'bg-accent text-white shadow-xs'
-                        : 'text-text-muted hover:text-text-main'
-                    }`}
-                    title="Full preview view"
-                  >
-                    <Eye size={12} className="inline mr-1" /> Preview
-                  </button>
-                </div>
-              </div>
+              <SnippetEditorToolbar
+                markdownView={markdownView}
+                onSetMarkdownView={setMarkdownView}
+                insertLinePrefix={insertLinePrefix}
+                insertFormatting={insertFormatting}
+                onInsertTemplate={handleInsertTemplate}
+              />
 
               {/* Metadata Quick Bar: Category, Subcategory, Tags */}
-              <div className="px-3.5 py-1.5 border-b border-border-color bg-bg-secondary/70 flex items-center gap-3 text-xs shrink-0 flex-wrap">
-                {/* Category */}
-                <div className="flex items-center gap-1.5">
-                  <span className="text-text-muted font-medium">Category:</span>
-                  <select
-                    value={category}
-                    onChange={(e) => {
-                      const newCat = e.target.value;
-                      setCategory(newCat);
-                      setMarkdown((prev) => updateMarkdownMetadata(prev, { category: newCat }));
-                    }}
-                    className="search-input py-0.5 px-2 text-xs bg-bg-primary rounded border border-border-color text-text-main"
-                  >
-                    {allCategories.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Subcategory */}
-                <div className="flex items-center gap-1.5">
-                  <span className="text-text-muted font-medium">Subcategory:</span>
-                  <input
-                    type="text"
-                    list="md-subcategories-datalist"
-                    placeholder="e.g. Search, Hooks"
-                    value={subcategory}
-                    onChange={(e) => {
-                      const newSub = e.target.value;
-                      setSubcategory(newSub);
-                      setMarkdown((prev) => updateMarkdownMetadata(prev, { subcategory: newSub }));
-                    }}
-                    className="search-input py-0.5 px-2 text-xs w-32 bg-bg-primary rounded border border-border-color text-text-main"
-                  />
-                  <datalist id="md-subcategories-datalist">
-                    {(categorySubcategories[category] || []).map((sub) => (
-                      <option key={sub} value={sub} />
-                    ))}
-                  </datalist>
-                </div>
-
-                {/* Tags */}
-                <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-                  <span className="text-text-muted font-medium">Tags:</span>
-                  <input
-                    type="text"
-                    placeholder="comma-separated tags (e.g. dsa, tree)"
-                    value={tags}
-                    onChange={(e) => {
-                      const newTags = e.target.value;
-                      setTags(newTags);
-                      const tagList = newTags
-                        .split(',')
-                        .map((t) => t.trim().replace(/^#/, ''))
-                        .filter(Boolean);
-                      setMarkdown((prev) => updateMarkdownMetadata(prev, { tags: tagList }));
-                    }}
-                    className="search-input py-0.5 px-2 text-xs flex-1 bg-bg-primary rounded border border-border-color text-text-main"
-                  />
-                </div>
-              </div>
+              <SnippetMetadataBar
+                category={category}
+                subcategory={subcategory}
+                tags={tags}
+                allCategories={allCategories}
+                categorySubcategories={categorySubcategories}
+                onCategoryChange={(newCat) => {
+                  setCategory(newCat);
+                  setMarkdown((prev) => updateMarkdownMetadata(prev, { category: newCat }));
+                }}
+                onSubcategoryChange={(newSub) => {
+                  setSubcategory(newSub);
+                  setMarkdown((prev) => updateMarkdownMetadata(prev, { subcategory: newSub }));
+                }}
+                onTagsChange={(newTags) => {
+                  setTags(newTags);
+                  const tagList = newTags
+                    .split(',')
+                    .map((t) => t.trim().replace(/^#/, ''))
+                    .filter(Boolean);
+                  setMarkdown((prev) => updateMarkdownMetadata(prev, { tags: tagList }));
+                }}
+              />
 
               {/* Editor / Preview Panes */}
               <div className="flex-1 flex overflow-hidden">
@@ -1220,46 +413,11 @@ Write your description, documentation, or intuition here...
 
                 {/* Live Rendered Markdown Preview (Notion Document Style) */}
                 {(markdownView === 'preview' || markdownView === 'split') && (
-                  <div
-                    className={`flex-1 overflow-y-auto p-6 bg-bg-primary ${
-                      markdownView === 'split' ? 'border-l border-border-color' : ''
-                    }`}
-                  >
-                    {/* Notion-style Document Header */}
-                    {parsedFromMarkdown && (
-                      <div className="mb-4 pb-4 border-b border-border-color flex flex-wrap gap-2 items-center text-xs">
-                        <span className="badge bg-blue-900/40 text-blue-300 border border-blue-500/50">
-                          {parsedFromMarkdown.language.toUpperCase()}
-                        </span>
-                        {parsedFromMarkdown.category && (
-                          <span className="badge bg-purple-900/40 text-purple-300 border border-purple-500/50">
-                            {parsedFromMarkdown.category}
-                            {parsedFromMarkdown.subcategory ? ` / ${parsedFromMarkdown.subcategory}` : ''}
-                          </span>
-                        )}
-                        {parsedFromMarkdown.complexity?.time && (
-                          <span className="badge bg-amber-900/40 text-amber-300 border border-amber-500/50 inline-flex items-center gap-1">
-                            <Clock size={11} /> Time: {parsedFromMarkdown.complexity.time}
-                          </span>
-                        )}
-                        {parsedFromMarkdown.complexity?.space && (
-                          <span className="badge bg-amber-900/40 text-amber-300 border border-amber-500/50 inline-flex items-center gap-1">
-                            <HardDrive size={11} /> Space: {parsedFromMarkdown.complexity.space}
-                          </span>
-                        )}
-                        {parsedFromMarkdown.tags.map((t) => (
-                          <span
-                            key={t}
-                            className="badge bg-bg-tertiary text-text-muted border border-border-color"
-                          >
-                            #{t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <MarkdownViewer content={previewBody} />
-                  </div>
+                  <SnippetModalPreview
+                    markdownView={markdownView}
+                    parsedFromMarkdown={parsedFromMarkdown}
+                    previewBody={previewBody}
+                  />
                 )}
               </div>
             </div>

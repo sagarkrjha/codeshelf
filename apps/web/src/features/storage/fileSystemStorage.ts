@@ -104,6 +104,33 @@ async function saveDirHandle(handle: FileSystemDirectoryHandle): Promise<void> {
   await idbSet(IDB_DIR_KEY, handle);
 }
 
+type FileSystemPermissionHandle = FileSystemDirectoryHandle & {
+  queryPermission(descriptor: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
+  requestPermission(descriptor: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
+};
+
+type WindowWithDirectoryPicker = Window & {
+  showDirectoryPicker?: (options: {
+    id?: string;
+    mode?: 'read' | 'readwrite';
+    startIn?: string;
+  }) => Promise<FileSystemDirectoryHandle>;
+};
+
+type FileSystemFileHandleWithWritable = FileSystemFileHandle & {
+  createWritable(): Promise<FileSystemWritableFileStream>;
+};
+
+/**
+ * Adapter helper wrapping the File System Access API `queryPermission` method.
+ */
+export async function queryDirPermission(
+  handle: FileSystemDirectoryHandle,
+  mode: 'read' | 'readwrite' = 'readwrite'
+): Promise<PermissionState> {
+  return (handle as FileSystemPermissionHandle).queryPermission({ mode });
+}
+
 /**
  * Retrieves the persisted directory handle from IndexedDB.
  * Returns null if none is stored or if permissions were revoked.
@@ -115,7 +142,7 @@ export async function getStoredDirHandle(): Promise<FileSystemDirectoryHandle | 
   if (!handle) return null;
 
   try {
-    const permState = await (handle as any).queryPermission({ mode: 'readwrite' });
+    const permState = await queryDirPermission(handle, 'readwrite');
     if (permState === 'granted' || permState === 'prompt') {
       _cachedDirHandle = handle;
       return handle;
@@ -139,7 +166,9 @@ export async function promptDirectoryPicker(): Promise<FileSystemDirectoryHandle
   if (!isFileSystemAccessSupported()) return null;
 
   try {
-    const handle = await (window as any).showDirectoryPicker({
+    const picker = (window as WindowWithDirectoryPicker).showDirectoryPicker;
+    if (!picker) return null;
+    const handle = await picker({
       id: 'codeshelf-snippets',
       mode: 'readwrite',
       startIn: 'documents',
@@ -174,9 +203,10 @@ export async function promptDirectoryPicker(): Promise<FileSystemDirectoryHandle
  */
 export async function ensurePermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
   try {
-    const state = await (handle as any).queryPermission({ mode: 'readwrite' });
+    const permHandle = handle as FileSystemPermissionHandle;
+    const state = await permHandle.queryPermission({ mode: 'readwrite' });
     if (state === 'granted') return true;
-    const requested = await (handle as any).requestPermission({ mode: 'readwrite' });
+    const requested = await permHandle.requestPermission({ mode: 'readwrite' });
     if (requested === 'granted') {
       try {
         await writeConfigToFS({
@@ -234,7 +264,7 @@ async function writeFileToDir(
   content: string
 ): Promise<void> {
   const fileHandle = await dir.getFileHandle(filename, { create: true });
-  const writable = await (fileHandle as any).createWritable();
+  const writable = await (fileHandle as FileSystemFileHandleWithWritable).createWritable();
   await writable.write(content);
   await writable.close();
 }

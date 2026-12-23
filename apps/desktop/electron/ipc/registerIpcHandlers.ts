@@ -99,26 +99,32 @@ export function registerIpcHandlers(): void {
     });
   });
 
+  function resolveDownloadTarget(filePath?: string): string | null {
+    if (!filePath || typeof filePath !== 'string' || !fs.existsSync(filePath)) {
+      return null;
+    }
+    const downloadsDir = fs.realpathSync(path.resolve(app.getPath('downloads')));
+    const resolvedTarget = fs.realpathSync(path.resolve(filePath));
+    const rel = path.relative(downloadsDir, resolvedTarget);
+    if (rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+      return resolvedTarget;
+    }
+    return null;
+  }
+
   ipcMain.handle(IPC_CHANNELS.LAUNCH_INSTALLER, async (_e, filePath: string) => {
-    if (filePath && typeof filePath === 'string' && fs.existsSync(filePath)) {
-      const downloadsDir = path.resolve(app.getPath('downloads'));
-      const resolvedTarget = path.resolve(filePath);
-      // Ensure the executable is strictly inside the user's downloads directory
-      if (resolvedTarget.startsWith(downloadsDir)) {
-        await shell.openPath(resolvedTarget);
-        return true;
-      }
+    const resolvedTarget = resolveDownloadTarget(filePath);
+    if (resolvedTarget) {
+      await shell.openPath(resolvedTarget);
+      return true;
     }
     return false;
   });
 
   ipcMain.handle(IPC_CHANNELS.QUIT_AND_INSTALL_UPDATE, async (_e, filePath?: string) => {
-    if (filePath && typeof filePath === 'string' && fs.existsSync(filePath)) {
-      const downloadsDir = path.resolve(app.getPath('downloads'));
-      const resolvedTarget = path.resolve(filePath);
-      if (resolvedTarget.startsWith(downloadsDir)) {
-        return quitAndInstallUpdate(resolvedTarget);
-      }
+    const resolvedTarget = resolveDownloadTarget(filePath);
+    if (resolvedTarget) {
+      return quitAndInstallUpdate(resolvedTarget);
     }
     return false;
   });

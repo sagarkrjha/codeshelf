@@ -102,7 +102,7 @@ export function SnippetListPanel({
               <ArrowUpDown size={12} />
               <select
                 value={sortOption}
-                onChange={(e) => onSortChange(e.target.value as any)}
+                onChange={(e) => onSortChange(e.target.value as 'updated_desc' | 'created_desc' | 'title_asc')}
                 disabled={semanticSearchEnabled}
                 className="bg-transparent border-0 text-text-muted text-xs outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
               >

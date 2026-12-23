@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { sanitizeHtml } from '../../../shared/sanitizeHtml';
 import { Marked } from 'marked';
 import { markdownToJsonAst, jsonAstToMarkdown, type MarkdownJsonAstDocument } from '@codeshelf/shared';
 import type { Root } from 'mdast';
@@ -115,22 +116,24 @@ markedInstance.use({
         const match = /^==([^=\r\n]+)==/.exec(src);
         if (match && match[0] && match[1]) {
           const contentText = match[1].trim();
+          const lexer = this.lexer;
           return {
             type: 'highlight',
             raw: match[0],
             text: contentText,
-            tokens: (this as any).lexer?.inlineTokens ? (this as any).lexer.inlineTokens(contentText) : [],
+            tokens: lexer?.inlineTokens ? lexer.inlineTokens(contentText) : [],
           };
         }
         return undefined;
       },
-      renderer(token: any) {
-        const inner = token.tokens && (this as any).parser?.parseInline
-          ? (this as any).parser.parseInline(token.tokens)
+      renderer(token) {
+        const parser = this.parser;
+        const inner = token.tokens && parser?.parseInline
+          ? parser.parseInline(token.tokens)
           : token.text || '';
         return `<mark class="bg-amber-400/25 text-amber-200 border-b border-amber-400/50 px-1.5 py-0.5 rounded font-medium">${inner}</mark>`;
       },
-    } as any,
+    },
   ],
 });
 
@@ -193,7 +196,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
     <div
       onClick={handleContainerClick}
       className="markdown-body prose max-w-none text-sm text-text-main leading-relaxed"
-      dangerouslySetInnerHTML={{ __html: htmlContent }}
+      dangerouslySetInnerHTML={{ __html: sanitizeHtml(htmlContent) }}
     />
   );
 }
