@@ -74,10 +74,11 @@ export function registerSearchCommands(
           ? `Problem: ${s.problemStatement}`
           : s.code.split(/\r?\n/)[0] || '';
         const limitSuffix = s.limitations ? ` | Limits: ${s.limitations}` : '';
+        const sourceSuffix = s.sourceUrl ? ` | Source: ${s.sourceUrl}` : '';
         return {
           label: s.title,
           description: `[${s.language}]${folderOrCat ? ` • ${folderOrCat}` : ''}${tagsStr}${reasonStr}`,
-          detail: `${contextLine}${limitSuffix}`,
+          detail: `${contextLine}${limitSuffix}${sourceSuffix}`,
           snippet: s,
         };
       });
@@ -170,9 +171,12 @@ export function registerSearchCommands(
       );
 
       if (confirm === 'Delete') {
-        const remaining = storage.getSnippets().filter((s) => s.id !== target.id);
-        await storage.saveSnippets(remaining, { skipMerge: true });
-        vscode.window.showInformationMessage(`Deleted snippet "${target.title}".`);
+        const deleted = await storage.deleteSnippetById(target.id);
+        if (deleted) {
+          vscode.window.showInformationMessage(`Deleted snippet "${target.title}".`);
+        } else {
+          vscode.window.showWarningMessage(`Snippet "${target.title}" was already removed or could not be deleted.`);
+        }
       }
     }
   );

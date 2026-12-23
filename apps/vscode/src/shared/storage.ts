@@ -138,6 +138,55 @@ export class SnippetsStorage {
     }
   };
 
+  /**
+   * Transactionally deletes a snippet by ID while holding the exclusive file lock.
+   * Prevents concurrent updates from being overwritten by a stale pre-lock snapshot.
+   */
+  public deleteSnippetById = async (id: string): Promise<boolean> => {
+    try {
+      ensureDirExists(CODESHELF_DIR);
+      return withFileLock(PRIMARY_SNIPPETS_FILE, () => {
+        const diskSnippets = this.getSnippets();
+        const remaining = diskSnippets.filter((s) => s.id !== id);
+        if (remaining.length === diskSnippets.length) {
+          return false;
+        }
+
+        const data = JSON.stringify(remaining, null, 2);
+        const tempPath = path.join(
+          CODESHELF_DIR,
+          `.snippets.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
+        );
+        fs.writeFileSync(tempPath, data, 'utf-8');
+
+        try {
+          const fd = fs.openSync(tempPath, 'r+');
+          try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+        } catch (fsyncErr) {
+          console.warn('CodeShelf: fsync durability barrier failed:', fsyncErr);
+        }
+
+        try {
+          fs.renameSync(tempPath, PRIMARY_SNIPPETS_FILE);
+          this.lastKnownFileContent = data;
+          return true;
+        } catch (renameErr) {
+          if (fs.existsSync(tempPath)) {
+            try {
+              fs.unlinkSync(tempPath);
+            } catch (unlinkErr) {
+              console.warn('CodeShelf: Failed to clean up temp snippets file:', tempPath, unlinkErr);
+            }
+          }
+          throw renameErr;
+        }
+      });
+    } catch (err) {
+      console.error('CodeShelf: Error deleting snippet:', id, err);
+      return false;
+    }
+  };
+
   public getConfig = (): CodeShelfConfig => {
     if (fs.existsSync(CONFIG_FILE)) {
       try {
