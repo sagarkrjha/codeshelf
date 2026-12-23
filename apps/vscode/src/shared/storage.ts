@@ -27,20 +27,46 @@ export function ensureDirExists(dirPath: string) {
 
 const LOCK_STALE_MS = 10_000;
 
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err: unknown) {
+    return (err as { code?: string }).code === 'EPERM';
+  }
+}
+
 function withFileLock<T>(targetPath: string, fn: () => T): T {
   const lockPath = `${targetPath}.lock`;
   let fd: number | null = null;
   try {
     fd = fs.openSync(lockPath, 'wx');
+    fs.writeFileSync(fd, `${process.pid}:${Date.now()}`, 'utf-8');
   } catch (err: unknown) {
     const code = (err as { code?: string }).code;
     if (code === 'EEXIST') {
-      const stat = fs.statSync(lockPath);
-      if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
+      let shouldBreakLock = false;
+      try {
+        const raw = fs.readFileSync(lockPath, 'utf-8').trim();
+        const pid = Number(raw.split(':')[0]);
+        if (Number.isInteger(pid) && pid > 0) {
+          // Only reclaim if the owning process is definitely no longer alive
+          shouldBreakLock = !isProcessAlive(pid);
+        } else {
+          const stat = fs.statSync(lockPath);
+          shouldBreakLock = Date.now() - stat.mtimeMs > LOCK_STALE_MS;
+        }
+      } catch {
+        shouldBreakLock = false;
+      }
+
+      if (shouldBreakLock) {
         fs.unlinkSync(lockPath);
         fd = fs.openSync(lockPath, 'wx');
+        fs.writeFileSync(fd, `${process.pid}:${Date.now()}`, 'utf-8');
       } else {
-        throw new Error(`Storage file is currently locked by another process: ${targetPath}`);
+        throw new Error(`Storage file is currently locked by another active process: ${targetPath}`);
       }
     } else {
       throw err;
@@ -64,26 +90,33 @@ export class SnippetsStorage {
 
   constructor(_context?: vscode.ExtensionContext) {}
 
+  private readExistingSnippetsStrict = (): Snippet[] => {
+    const raw = fs.readFileSync(PRIMARY_SNIPPETS_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      throw new Error('snippets.json root value is not an array; preserving corrupt file.');
+    }
+    this.lastKnownFileContent = raw;
+    return parsed;
+  };
+
   public getSnippets = (): Snippet[] => {
-    try {
-      if (fs.existsSync(PRIMARY_SNIPPETS_FILE)) {
-        const raw = fs.readFileSync(PRIMARY_SNIPPETS_FILE, 'utf-8');
-        this.lastKnownFileContent = raw;
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          return parsed;
-        }
+    if (fs.existsSync(PRIMARY_SNIPPETS_FILE)) {
+      try {
+        return this.readExistingSnippetsStrict();
+      } catch (err) {
+        // NEVER overwrite an existing corrupt snippets.json with SEED_SNIPPETS.
+        console.error('CodeShelf: Error reading snippets.json (preserving existing file):', err);
+        return [];
       }
-    } catch (err) {
-      console.error('CodeShelf: Error reading snippets.json:', err);
     }
 
-    // Default seed snippets if brand new and file does not exist
+    // Only seed when snippets.json does not exist yet
     try {
       ensureDirExists(CODESHELF_DIR);
       const data = JSON.stringify(SEED_SNIPPETS, null, 2);
-      this.lastKnownFileContent = data;
       fs.writeFileSync(PRIMARY_SNIPPETS_FILE, data, 'utf-8');
+      this.lastKnownFileContent = data;
       return SEED_SNIPPETS;
     } catch (err) {
       console.error('CodeShelf: Error creating seed snippets:', err);
@@ -146,7 +179,10 @@ export class SnippetsStorage {
     try {
       ensureDirExists(CODESHELF_DIR);
       return withFileLock(PRIMARY_SNIPPETS_FILE, () => {
-        const diskSnippets = this.getSnippets();
+        if (!fs.existsSync(PRIMARY_SNIPPETS_FILE)) {
+          return false;
+        }
+        const diskSnippets = this.readExistingSnippetsStrict();
         const remaining = diskSnippets.filter((s) => s.id !== id);
         if (remaining.length === diskSnippets.length) {
           return false;
