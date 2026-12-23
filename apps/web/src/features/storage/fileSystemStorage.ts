@@ -419,3 +419,24 @@ export async function getConnectedDirName(): Promise<string | null> {
 
 /** Expected name of the CodeShelf data directory. */
 export const EXPECTED_DIR_NAME = CODESHELF_DIR_NAME;
+
+export interface BrowserStorageCapabilities {
+  fileSystemAccessSupported: boolean;
+  durability: 'user-folder-writable' | 'localStorage-only';
+  hasPosixLocking: false;
+  hasFsync: false;
+}
+
+/**
+ * Reports explicit browser persistence capabilities without claiming
+ * desktop-grade POSIX locking or fsync durability.
+ */
+export function getBrowserStorageCapabilities(): BrowserStorageCapabilities {
+  const supported = isFileSystemAccessSupported();
+  return {
+    fileSystemAccessSupported: supported,
+    durability: supported ? 'user-folder-writable' : 'localStorage-only',
+    hasPosixLocking: false,
+    hasFsync: false,
+  };
+}

@@ -241,3 +241,19 @@ export function writeSnippetsToFile(snippets: Snippet[]): boolean {
     return false;
   }
 }
+
+/**
+ * Reads sibling tombstones.json persisted by cooperating clients (e.g., VS Code).
+ * Returns [] when absent; logs a warning and preserves the file if malformed.
+ */
+export function readTombstonesFile(): Snippet[] {
+  const tombstonesPath = path.join(STORAGE_DIR, 'tombstones.json');
+  if (!fs.existsSync(tombstonesPath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(tombstonesPath, 'utf-8'));
+    return Array.isArray(parsed) ? (parsed as Snippet[]) : [];
+  } catch (err) {
+    console.warn('[CodeShelf Desktop] Failed to read tombstones.json (preserving file):', err);
+    return [];
+  }
+}
