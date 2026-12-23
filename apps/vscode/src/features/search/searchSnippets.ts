@@ -44,7 +44,7 @@ export function registerSearchCommands(
     }
   );
 
-  // Command: Search Snippets
+  // Command: Search Snippets (single-step live contextual QuickPick)
   const searchSnippetsCommand = vscode.commands.registerCommand(
     'codeshelf.searchSnippets',
     async () => {
@@ -54,64 +54,62 @@ export function registerSearchCommands(
         return;
       }
 
-      const query = await vscode.window.showInputBox({
-        prompt: 'Describe the problem, language, tag, or leave blank to browse all',
-        placeHolder: 'e.g. concurrent file writes typescript',
+      type SnippetPickItem = vscode.QuickPickItem & { snippet: Snippet };
+      const buildItems = (query: string): SnippetPickItem[] => {
+        const ranked = rankSnippetsWithReasons(query, snippets);
+        return ranked.map(({ snippet: s, matchReasons }) => {
+          const folderOrCat = s.folder || s.category;
+          const tagsStr = s.tags && s.tags.length > 0 ? ` • #${s.tags.join(' #')}` : '';
+          const reasonStr = matchReasons.length > 0 ? ` • matched: ${matchReasons.join(', ')}` : '';
+          const contextLine = s.problemStatement
+            ? `Problem: ${s.problemStatement}`
+            : s.code.split(/\r?\n/)[0] || '';
+          const limitSuffix = s.limitations ? ` | Limits: ${s.limitations}` : '';
+          const sourceSuffix = s.sourceUrl ? ` | Source: ${s.sourceUrl}` : '';
+          return {
+            label: s.title,
+            description: `[${s.language}]${folderOrCat ? ` • ${folderOrCat}` : ''}${tagsStr}${reasonStr}`,
+            detail: `${contextLine}${limitSuffix}${sourceSuffix}`,
+            buttons: [
+              { iconPath: new vscode.ThemeIcon('copy'), tooltip: 'Copy code' },
+              ...(s.sourceUrl
+                ? [{ iconPath: new vscode.ThemeIcon('link-external'), tooltip: 'Open source URL' }]
+                : []),
+            ],
+            snippet: s,
+          };
+        });
+      };
+
+      const qp = vscode.window.createQuickPick<SnippetPickItem>();
+      qp.placeholder = 'Search by problem, language, tag, or code — Enter inserts at cursor';
+      qp.matchOnDescription = true;
+      qp.matchOnDetail = true;
+      qp.items = buildItems('');
+
+      qp.onDidChangeValue((value) => {
+        qp.items = buildItems(value);
       });
-      if (query === undefined) return;
 
-      const ranked = rankSnippetsWithReasons(query, snippets);
-      if (ranked.length === 0) {
-        vscode.window.showInformationMessage(`CodeShelf: No snippets matched "${query}".`);
-        return;
-      }
-
-      const items = ranked.map(({ snippet: s, matchReasons }) => {
-        const folderOrCat = s.folder || s.category;
-        const tagsStr = s.tags && s.tags.length > 0 ? ` • #${s.tags.join(' #')}` : '';
-        const reasonStr = matchReasons.length > 0 ? ` • matched: ${matchReasons.join(', ')}` : '';
-        const contextLine = s.problemStatement
-          ? `Problem: ${s.problemStatement}`
-          : s.code.split(/\r?\n/)[0] || '';
-        const limitSuffix = s.limitations ? ` | Limits: ${s.limitations}` : '';
-        const sourceSuffix = s.sourceUrl ? ` | Source: ${s.sourceUrl}` : '';
-        return {
-          label: s.title,
-          description: `[${s.language}]${folderOrCat ? ` • ${folderOrCat}` : ''}${tagsStr}${reasonStr}`,
-          detail: `${contextLine}${limitSuffix}${sourceSuffix}`,
-          snippet: s,
-        };
+      qp.onDidTriggerItemButton(async (e) => {
+        const target = e.item.snippet;
+        if (e.button.tooltip === 'Copy code') {
+          vscode.commands.executeCommand('codeshelf.copySnippet', target);
+          qp.hide();
+        } else if (e.button.tooltip === 'Open source URL' && target.sourceUrl) {
+          await vscode.env.openExternal(vscode.Uri.parse(target.sourceUrl));
+        }
       });
 
-      const selected = await vscode.window.showQuickPick(items, {
-        placeHolder: query
-          ? `Results for "${query}" (${items.length}) — select to insert or copy`
-          : 'Select a snippet to insert or copy...',
-        matchOnDescription: true,
-        matchOnDetail: true,
-      });
-
-      if (!selected) return;
-
-      const action = await vscode.window.showQuickPick(
-        [
-          { label: '$(symbol-snippet) Insert at cursor', action: 'insert' },
-          { label: '$(copy) Copy code to clipboard', action: 'copy' },
-          { label: '$(markdown) Copy code as Markdown', action: 'markdown' },
-          { label: '$(trash) Delete snippet', action: 'delete' },
-        ],
-        { placeHolder: `Action for "${selected.snippet.title}":` }
-      );
-
-      if (action?.action === 'insert') {
+      qp.onDidAccept(() => {
+        const selected = qp.selectedItems[0];
+        qp.hide();
+        if (!selected) return;
         vscode.commands.executeCommand('codeshelf.insertSnippet', selected.snippet);
-      } else if (action?.action === 'copy') {
-        vscode.commands.executeCommand('codeshelf.copySnippet', selected.snippet);
-      } else if (action?.action === 'markdown') {
-        vscode.commands.executeCommand('codeshelf.copySnippetAsMarkdown', selected.snippet);
-      } else if (action?.action === 'delete') {
-        vscode.commands.executeCommand('codeshelf.deleteSnippet', selected.snippet);
-      }
+      });
+
+      qp.onDidHide(() => qp.dispose());
+      qp.show();
     }
   );
 
