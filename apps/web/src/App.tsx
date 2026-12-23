@@ -17,6 +17,7 @@ import { useSnippetSearch } from './features/search/index';
 import { UpdateBanner, UpdateModal, useAppUpdate } from './features/updates/index';
 import { GeminiApiKeyModal } from './features/ai/index';
 import { SettingsModal, applyAppearanceSettings } from './features/settings/index';
+import { LandingPage } from './features/landing/LandingPage';
 import { getLocalConfig, saveLocalConfig, subscribeToConfigChanges } from './features/storage/storage';
 import { FolderConnectBanner, useFileSystemStorage } from './features/storage/index';
 import { useEffect, useCallback } from 'react';
@@ -29,6 +30,27 @@ export function App() {
   const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() => Boolean(getLocalConfig().geminiApiKey));
   const [isFolderBannerDismissed, setIsFolderBannerDismissed] = useState(false);
   const [localConfig, setLocalConfig] = useState(() => getLocalConfig());
+  const [showLanding, setShowLanding] = useState<boolean>(() => {
+    try {
+      if (window.location.hash === '#welcome' || window.location.hash === '#landing') return true;
+      if (window.codeshelfApi) return false;
+      return !localStorage.getItem('codeshelf_landing_seen');
+    } catch {
+      return false;
+    }
+  });
+
+  const handleGetStarted = useCallback(() => {
+    try {
+      localStorage.setItem('codeshelf_landing_seen', '1');
+      if (window.location.hash === '#welcome' || window.location.hash === '#landing') {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+    } catch {
+      // Ignore storage/history errors
+    }
+    setShowLanding(false);
+  }, []);
 
   useEffect(() => {
     applyAppearanceSettings(localConfig);
@@ -181,6 +203,10 @@ export function App() {
     }
     if (jsonInputRef.current) jsonInputRef.current.value = '';
   };
+
+  if (showLanding) {
+    return <LandingPage onGetStarted={handleGetStarted} />;
+  }
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-bg-primary text-text-main font-sans">
