@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import {
   type Snippet,
   type CodeShelfConfig,
@@ -59,26 +60,47 @@ export function readConfigFile(): CodeShelfConfig {
 
 const LOCK_STALE_MS = 10_000;
 
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err: unknown) {
+    return (err as { code?: string }).code === 'EPERM';
+  }
+}
+
 function withFileLock<T>(targetPath: string, fn: () => T): T {
   const lockPath = `${targetPath}.lock`;
+  const token = `${process.pid}:${crypto.randomUUID()}:${Date.now()}`;
   let fd: number | null = null;
 
   try {
     fd = fs.openSync(lockPath, 'wx');
+    fs.writeFileSync(fd, token, 'utf-8');
   } catch (err: unknown) {
     const code = (err as { code?: string }).code;
     if (code === 'EEXIST') {
-      // Remove stale lockfiles left by crashed processes
+      let shouldBreakLock = false;
       try {
-        const stat = fs.statSync(lockPath);
-        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-          fs.unlinkSync(lockPath);
-          fd = fs.openSync(lockPath, 'wx');
+        const raw = fs.readFileSync(lockPath, 'utf-8').trim();
+        const pid = Number(raw.split(':')[0]);
+        if (Number.isInteger(pid) && pid > 0) {
+          shouldBreakLock = !isProcessAlive(pid);
         } else {
-          throw new Error(`Storage file is currently locked by another process: ${targetPath}`);
+          const stat = fs.statSync(lockPath);
+          shouldBreakLock = Date.now() - stat.mtimeMs > LOCK_STALE_MS;
         }
-      } catch (staleErr) {
-        throw staleErr;
+      } catch {
+        shouldBreakLock = false;
+      }
+
+      if (shouldBreakLock) {
+        fs.unlinkSync(lockPath);
+        fd = fs.openSync(lockPath, 'wx');
+        fs.writeFileSync(fd, token, 'utf-8');
+      } else {
+        throw new Error(`Storage file is currently locked by another active process: ${targetPath}`);
       }
     } else {
       throw err;
@@ -96,7 +118,10 @@ function withFileLock<T>(targetPath: string, fn: () => T): T {
       }
     }
     try {
-      if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
+      // Verify ownership token before removing the lock so a new owner's lock is never deleted.
+      if (fs.existsSync(lockPath) && fs.readFileSync(lockPath, 'utf-8').trim() === token) {
+        fs.unlinkSync(lockPath);
+      }
     } catch (unlinkErr) {
       console.warn('[CodeShelf Desktop] Failed to remove lockfile:', lockPath, unlinkErr);
     }

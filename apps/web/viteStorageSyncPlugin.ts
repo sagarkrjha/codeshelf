@@ -181,9 +181,35 @@ function readSnippetsFromDisk(): Snippet[] {
 function writeSnippetsToDisk(incoming: Snippet[]): Snippet[] {
   ensureStorage();
   const formatted = JSON.stringify(incoming, null, 2);
+  const tempPath = path.join(
+    STORAGE_DIR,
+    `.${CODESHELF_PRIMARY_SNIPPET_FILENAME}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
+  );
 
-  // Write directly to snippets.json (single source of truth for snippets)
-  fs.writeFileSync(PRIMARY_SNIPPET_FILE, formatted, 'utf-8');
+  fs.writeFileSync(tempPath, formatted, 'utf-8');
+  try {
+    const fd = fs.openSync(tempPath, 'r+');
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (fsyncErr) {
+    console.warn('[CodeShelf Sync] fsyncSync warning for temp file:', tempPath, fsyncErr);
+  }
+
+  try {
+    fs.renameSync(tempPath, PRIMARY_SNIPPET_FILE);
+  } catch (renameErr) {
+    if (fs.existsSync(tempPath)) {
+      try {
+        fs.unlinkSync(tempPath);
+      } catch (unlinkErr) {
+        console.warn('[CodeShelf Sync] Failed to clean up temp file:', tempPath, unlinkErr);
+      }
+    }
+    throw renameErr;
+  }
 
   return incoming;
 }
