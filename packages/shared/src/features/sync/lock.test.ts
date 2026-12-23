@@ -54,3 +54,50 @@ test('ownership-token lockfile refuses to delete another owner lock', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('two competing child processes cannot both hold the exclusive lockfile simultaneously', async () => {
+  const { spawn } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codeshelf-mp-'));
+  const lockPath = path.join(dir, 'snippets.json.lock');
+  const worker = `
+    const fs = require('node:fs');
+    const lockPath = process.argv[1];
+    try {
+      const fd = fs.openSync(lockPath, 'wx');
+      fs.writeFileSync(fd, String(process.pid), 'utf-8');
+      setTimeout(() => {
+        fs.closeSync(fd);
+        process.stdout.write('ACQUIRED');
+        process.exit(0);
+      }, 120);
+    } catch (e) {
+      if (e && e.code === 'EEXIST') {
+        process.stdout.write('EEXIST');
+        process.exit(0);
+      }
+      process.stderr.write(String(e));
+      process.exit(1);
+    }
+  `;
+
+  const runWorker = () =>
+    new Promise<string>((resolve, reject) => {
+      const child = spawn(process.execPath, ['-e', worker, lockPath], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      let err = '';
+      child.stdout.on('data', (d) => (out += String(d)));
+      child.stderr.on('data', (d) => (err += String(d)));
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code !== 0) reject(new Error(err || `Worker exited with ${code}`));
+        else resolve(out.trim());
+      });
+    });
+
+  try {
+    const results = (await Promise.all([runWorker(), runWorker()])).sort();
+    assert.deepEqual(results, ['ACQUIRED', 'EEXIST']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

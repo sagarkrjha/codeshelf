@@ -32,7 +32,7 @@ export function setupStorageWatcher(win: BrowserWindow): () => void {
           try {
             const snippets = readSnippetsFromFile();
             if (snippets && Array.isArray(snippets) && !win.isDestroyed()) {
-              const serialized = JSON.stringify(snippets);
+              const serialized = JSON.stringify(snippets, null, 2);
               if (serialized !== getLastKnownSnippetsContent()) {
                 setLastKnownSnippetsContent(serialized);
                 win.webContents.send(IPC_CHANNELS.SNIPPETS_CHANGED, snippets);
@@ -51,8 +51,8 @@ export function setupStorageWatcher(win: BrowserWindow): () => void {
           try {
             const currentData = fs.readFileSync(CONFIG_FILE, 'utf-8');
             if (currentData !== getLastKnownConfigContent()) {
-              setLastKnownConfigContent(currentData);
               const config = validateConfig(JSON.parse(currentData));
+              setLastKnownConfigContent(currentData);
               if (!win.isDestroyed()) {
                 win.webContents.send(IPC_CHANNELS.CONFIG_CHANGED, config);
               }
