@@ -4,6 +4,25 @@ All notable changes to the **CodeShelf** project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-23
+
+### Security
+- **HTML Sanitization for Rendered Markdown (`sanitizeHtml.ts`)**: Added a zero-dependency `DOMParser` allowlist sanitizer and wrapped both `dangerouslySetInnerHTML` sinks (`MarkdownViewer.tsx` and `UpdateModal.tsx`).
+- **Desktop Installer Path Containment**: Added `resolveDownloadTarget` in `apps/desktop/electron/ipc/registerIpcHandlers.ts` using `fs.realpathSync` and `path.relative` to eliminate the `startsWith(downloadsDir)` path prefix bypass.
+- **Auto-Updater Installer Allowlist**: Added per-platform `ALLOWED_INSTALLER_EXTENSIONS`, `fs.realpathSync`, and `isFile()` validation in `apps/desktop/electron/services/updateService.ts` before spawning update installers.
+
+### Refactored
+- **Modularized All Oversized Files (<500 lines)**:
+  - `SnippetModal.tsx` (`1,309` → `472` lines): Extracted `SnippetEditorToolbar.tsx`, `snippetMarkdownHelpers.ts`, `SnippetModalPreview.tsx`, `SnippetMetadataBar.tsx`, `useMarkdownFormatting.ts`, and `useSnippetAiActions.ts`.
+  - `Sidebar.tsx` (`1,031` → `461` lines): Extracted `SidebarExplorerTab.tsx` and `SidebarSearchTab.tsx`.
+  - `autofill.ts` (`895` → `458` lines): Extracted `autofillNormalize.ts`.
+  - `storage.ts` (`757` → `426` lines): Extracted `configStorage.ts` and `storageEvents.ts`.
+  - `markdown.ts` (`724` → `427` lines): Extracted `codeBlocks.ts`.
+  - `diff.ts` (`666` → `265` lines): Extracted `myers.ts`.
+  - `SettingsModal.tsx` (`541` → `436` lines): Extracted `SettingsEditorSection.tsx`.
+- **Design Patterns**: Introduced `StorageStrategy<T>` (`storageAdapter.ts`), `queryDirPermission` adapter, `storageEvents.ts` Pub-Sub helpers, `snippetRepository.ts`, `SNIPPET_TEMPLATE_FACTORY`, `MARKDOWN_COMMANDS`, `EXPLANATION_NORMALIZERS` pipeline, and `useMarkdownFormatting` facade hook.
+- **Strict TypeScript Cleanup**: Eliminated all `34` `as any` assertions across `apps/` and `packages/` and removed the legacy `{ what, why, when, how }` fallback cast in `SnippetModal.tsx`.
+
 ## [0.3.6] - 2026-10-16
 
 ### Fixed

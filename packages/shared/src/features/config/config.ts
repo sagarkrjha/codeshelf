@@ -105,7 +105,7 @@ export function validateConfig(input: unknown): CodeShelfConfig {
       : DEFAULT_CODESHELF_CONFIG.theme!;
 
   const validSchemes = ['blue', 'emerald', 'violet', 'amber', 'rose', 'cyan'] as const;
-  const colorScheme = validSchemes.includes(raw.colorScheme as any)
+  const colorScheme = validSchemes.includes(raw.colorScheme as (typeof validSchemes)[number])
     ? (raw.colorScheme as CodeShelfConfig['colorScheme'])
     : DEFAULT_CODESHELF_CONFIG.colorScheme!;
 
@@ -170,30 +170,33 @@ export function validateConfig(input: unknown): CodeShelfConfig {
     customCategories: toStringArray(raw.customCategories),
     customTags: toStringArray(raw.customTags),
     permissions: raw.permissions && typeof raw.permissions === 'object'
-      ? {
-          fileSystemAccess:
-            (raw.permissions as any).fileSystemAccess === 'granted' ||
-            (raw.permissions as any).fileSystemAccess === 'prompt' ||
-            (raw.permissions as any).fileSystemAccess === 'denied'
-              ? (raw.permissions as any).fileSystemAccess
-              : DEFAULT_CODESHELF_CONFIG.permissions?.fileSystemAccess,
-          directoryName:
-            typeof (raw.permissions as any).directoryName === 'string' && (raw.permissions as any).directoryName.trim().length > 0
-              ? (raw.permissions as any).directoryName.trim()
-              : DEFAULT_CODESHELF_CONFIG.permissions?.directoryName,
-          directoryPath:
-            typeof (raw.permissions as any).directoryPath === 'string' && (raw.permissions as any).directoryPath.trim().length > 0
-              ? (raw.permissions as any).directoryPath.trim()
-              : undefined,
-          autoSyncFileSystem:
-            typeof (raw.permissions as any).autoSyncFileSystem === 'boolean'
-              ? (raw.permissions as any).autoSyncFileSystem
-              : true,
-          lastGrantedAt:
-            typeof (raw.permissions as any).lastGrantedAt === 'string' && (raw.permissions as any).lastGrantedAt.trim().length > 0
-              ? (raw.permissions as any).lastGrantedAt.trim()
-              : undefined,
-        }
+      ? (() => {
+          const permissionsRaw = raw.permissions as Record<string, unknown>;
+          return {
+            fileSystemAccess:
+              permissionsRaw.fileSystemAccess === 'granted' ||
+              permissionsRaw.fileSystemAccess === 'prompt' ||
+              permissionsRaw.fileSystemAccess === 'denied'
+                ? permissionsRaw.fileSystemAccess
+                : DEFAULT_CODESHELF_CONFIG.permissions?.fileSystemAccess,
+            directoryName:
+              typeof permissionsRaw.directoryName === 'string' && permissionsRaw.directoryName.trim().length > 0
+                ? permissionsRaw.directoryName.trim()
+                : DEFAULT_CODESHELF_CONFIG.permissions?.directoryName,
+            directoryPath:
+              typeof permissionsRaw.directoryPath === 'string' && permissionsRaw.directoryPath.trim().length > 0
+                ? permissionsRaw.directoryPath.trim()
+                : undefined,
+            autoSyncFileSystem:
+              typeof permissionsRaw.autoSyncFileSystem === 'boolean'
+                ? permissionsRaw.autoSyncFileSystem
+                : true,
+            lastGrantedAt:
+              typeof permissionsRaw.lastGrantedAt === 'string' && permissionsRaw.lastGrantedAt.trim().length > 0
+                ? permissionsRaw.lastGrantedAt.trim()
+                : undefined,
+          };
+        })()
       : DEFAULT_CODESHELF_CONFIG.permissions,
   };
 }

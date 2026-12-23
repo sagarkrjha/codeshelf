@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { sanitizeHtml } from '../../../shared/sanitizeHtml';
 import type { AppUpdateInfo } from '@codeshelf/shared';
 import { marked } from 'marked';
 import {
@@ -321,7 +322,7 @@ export function UpdateModal({
                   dangerouslySetInnerHTML={{
                     __html:
                       typeof renderedNotes === 'string'
-                        ? renderedNotes
+                        ? sanitizeHtml(renderedNotes)
                         : 'No changelog provided.',
                   }}
                 />

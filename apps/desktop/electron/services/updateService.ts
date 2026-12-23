@@ -184,9 +184,25 @@ export async function downloadUpdateFile(
   }
 }
 
+const ALLOWED_INSTALLER_EXTENSIONS: Record<string, readonly string[]> = {
+  win32: ['.exe', '.msi'],
+  darwin: ['.dmg', '.pkg'],
+  linux: ['.appimage', '.deb', '.rpm'],
+};
+
 export async function quitAndInstallUpdate(filePath: string): Promise<boolean> {
-  const resolvedTarget = path.resolve(filePath);
-  if (!fs.existsSync(resolvedTarget)) {
+  if (!filePath || typeof filePath !== 'string' || !fs.existsSync(filePath)) {
+    return false;
+  }
+  const resolvedTarget = fs.realpathSync(path.resolve(filePath));
+  if (!fs.statSync(resolvedTarget).isFile()) {
+    return false;
+  }
+
+  const ext = path.extname(resolvedTarget).toLowerCase();
+  const allowed = ALLOWED_INSTALLER_EXTENSIONS[process.platform] ?? ALLOWED_INSTALLER_EXTENSIONS.linux!;
+  if (!allowed.includes(ext)) {
+    console.warn('[CodeShelf Desktop] Refusing to launch update with disallowed extension:', ext);
     return false;
   }
 

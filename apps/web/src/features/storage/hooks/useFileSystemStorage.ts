@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   isFileSystemAccessSupported,
   getStoredDirHandle,
+  queryDirPermission,
   promptDirectoryPicker,
   clearStoredDirHandle,
   ensurePermission,
@@ -62,7 +63,7 @@ export function useFileSystemStorage(): UseFileSystemStorageResult {
 
         // queryPermission to see current state
         try {
-          const state = await (handle as any).queryPermission({ mode: 'readwrite' });
+          const state = await queryDirPermission(handle, 'readwrite');
           if (cancelled) return;
           if (state === 'granted') {
             setStatus('connected');
