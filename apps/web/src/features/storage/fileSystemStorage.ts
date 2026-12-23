@@ -323,7 +323,14 @@ export async function writeSnippetsToFS(
         try {
           const parsed = JSON.parse(existingRaw);
           if (Array.isArray(parsed)) {
-            toPersist = mergeSnippets(parsed as Snippet[], snippets).merged;
+            const mergeResult = mergeSnippets(parsed as Snippet[], snippets);
+            if (mergeResult.conflicts.length > 0) {
+              console.warn(
+                '[CodeShelf FS] Sync conflicts detected (both versions preserved in history):',
+                mergeResult.conflicts.map((c) => c.id)
+              );
+            }
+            toPersist = mergeResult.merged;
           }
         } catch (parseErr) {
           console.warn('[CodeShelf FS] Existing snippets.json could not be parsed before merge:', parseErr);

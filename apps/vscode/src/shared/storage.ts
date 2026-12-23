@@ -13,6 +13,8 @@ import {
   validateConfig,
   mergeConfig,
   mergeSnippets,
+  createDeletionTombstone,
+  type SnippetWithTombstone,
 } from '@codeshelf/shared';
 
 export const CODESHELF_DIR = path.join(os.homedir(), CODESHELF_DIR_NAME);
@@ -188,9 +190,26 @@ export class SnippetsStorage {
           return false;
         }
         const diskSnippets = this.readExistingSnippetsStrict();
-        const remaining = diskSnippets.filter((s) => s.id !== id);
-        if (remaining.length === diskSnippets.length) {
+        const target = diskSnippets.find((s) => s.id === id);
+        if (!target) {
           return false;
+        }
+        const remaining = diskSnippets.filter((s) => s.id !== id);
+
+        // Persist deletion tombstone in sibling tombstones.json so deletions propagate cleanly
+        try {
+          const tombstonesPath = path.join(CODESHELF_DIR, 'tombstones.json');
+          let existingTombstones: SnippetWithTombstone[] = [];
+          if (fs.existsSync(tombstonesPath)) {
+            const parsed = JSON.parse(fs.readFileSync(tombstonesPath, 'utf-8'));
+            if (Array.isArray(parsed)) existingTombstones = parsed as SnippetWithTombstone[];
+          }
+          existingTombstones.push(createDeletionTombstone(target));
+          const tTmp = path.join(CODESHELF_DIR, `.tombstones.${Date.now()}.tmp`);
+          fs.writeFileSync(tTmp, JSON.stringify(existingTombstones, null, 2), 'utf-8');
+          fs.renameSync(tTmp, tombstonesPath);
+        } catch (tombErr) {
+          console.warn('CodeShelf: Failed to persist deletion tombstone:', tombErr);
         }
 
         const data = JSON.stringify(remaining, null, 2);

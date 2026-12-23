@@ -160,19 +160,38 @@ export function mergeSnippets(
         const combinedHistory = mergeRevisions(existing.history, incoming.history);
 
         if (existingHash !== incomingHash) {
-          // Preserve incoming snapshot in history so no user data is silently discarded
-          const preservedIncomingRev: SnippetRevision = {
-            version: incoming.version ?? existing.version ?? 1,
-            code: incoming.code,
-            markdown: incoming.markdown,
-            changeSummary: `Sync conflict snapshot (incoming ${incoming.updatedAt})`,
-            timestamp: incoming.updatedAt,
-          };
-          const withConflictHistory = mergeRevisions(combinedHistory, [preservedIncomingRev]);
-          map.set(incoming.id, normalizeSnippetVersion({
-            ...existing,
-            history: withConflictHistory,
-          }));
+          const existingVer = existing.version ?? 1;
+          const incomingVer = incoming.version ?? 1;
+          if (incomingVer !== existingVer) {
+            // Logical version tie-breaker when timestamps collide
+            const winner = incomingVer > existingVer ? incoming : existing;
+            const loser = incomingVer > existingVer ? existing : incoming;
+            const loserRev: SnippetRevision = {
+              version: loser.version ?? 1,
+              code: loser.code,
+              markdown: loser.markdown,
+              changeSummary: `Concurrent edit preserved (v${loser.version ?? 1})`,
+              timestamp: loser.updatedAt,
+            };
+            map.set(incoming.id, normalizeSnippetVersion({
+              ...winner,
+              history: mergeRevisions(combinedHistory, [loserRev]),
+            }));
+          } else {
+            // Preserve incoming snapshot in history so no user data is silently discarded
+            const preservedIncomingRev: SnippetRevision = {
+              version: incoming.version ?? existing.version ?? 1,
+              code: incoming.code,
+              markdown: incoming.markdown,
+              changeSummary: `Sync conflict snapshot (incoming ${incoming.updatedAt})`,
+              timestamp: incoming.updatedAt,
+            };
+            const withConflictHistory = mergeRevisions(combinedHistory, [preservedIncomingRev]);
+            map.set(incoming.id, normalizeSnippetVersion({
+              ...existing,
+              history: withConflictHistory,
+            }));
+          }
           conflicts.push({
             id: existing.id,
             reason: 'equal_timestamp_divergence',
