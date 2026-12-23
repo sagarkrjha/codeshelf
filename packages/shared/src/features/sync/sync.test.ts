@@ -235,3 +235,54 @@ test('mergeSnippets honors deletion tombstones and prevents resurrection by olde
   assert.strictEqual(result.merged.length, 0);
   assert.deepStrictEqual(result.tombstones, ['s-del']);
 });
+
+test('three-client simulated sync is idempotent and preserves divergent content without duplicating revisions', () => {
+  const origin: Snippet = {
+    id: 'shared-1',
+    title: 'Origin',
+    code: 'export const v = 0;',
+    language: 'typescript',
+    tags: ['sync'],
+    version: 1,
+    createdAt: '2026-12-23T10:00:00.000Z',
+    updatedAt: '2026-12-23T10:00:00.000Z',
+  };
+
+  // Client A edits at t=11:00
+  const clientA: Snippet[] = [
+    { ...origin, code: 'export const v = 1; // A', version: 2, updatedAt: '2026-12-23T11:00:00.000Z' },
+  ];
+  // Client B edits concurrently at the exact same timestamp t=11:00
+  const clientB: Snippet[] = [
+    { ...origin, code: 'export const v = 2; // B', version: 2, updatedAt: '2026-12-23T11:00:00.000Z' },
+  ];
+  // Client C creates a brand-new snippet offline
+  const clientC: Snippet[] = [
+    origin,
+    {
+      id: 'c-new',
+      title: 'Client C Snippet',
+      code: 'export const c = true;',
+      language: 'typescript',
+      tags: ['offline'],
+      version: 1,
+      createdAt: '2026-12-23T10:30:00.000Z',
+      updatedAt: '2026-12-23T10:30:00.000Z',
+    },
+  ];
+
+  const ab = mergeSnippets(clientA, clientB);
+  assert.strictEqual(ab.conflicts.length, 1);
+  assert.ok(ab.merged[0]?.history?.some((r) => r.code.includes('// B')));
+
+  const abc = mergeSnippets(ab.merged, clientC);
+  assert.strictEqual(abc.merged.length, 2);
+  assert.ok(abc.merged.some((s) => s.id === 'c-new'));
+
+  // Repeated sync must be idempotent (no duplicate revisions, no new conflicts)
+  const repeat = mergeSnippets(abc.merged, abc.merged);
+  assert.strictEqual(repeat.conflicts.length, 0);
+  const sharedAfter = abc.merged.find((s) => s.id === 'shared-1')!;
+  const sharedRepeat = repeat.merged.find((s) => s.id === 'shared-1')!;
+  assert.strictEqual(sharedRepeat.history?.length, sharedAfter.history?.length);
+});
