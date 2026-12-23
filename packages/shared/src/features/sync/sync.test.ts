@@ -211,3 +211,27 @@ test('mergeSnippets preserves distinct metadata revisions with identical code an
   const result = mergeSnippets(base, incoming);
   assert.strictEqual(result.merged[0]?.history?.length, 2);
 });
+
+test('mergeSnippets honors deletion tombstones and prevents resurrection by older copies', () => {
+  const base: Snippet[] = [
+    {
+      id: 's-del',
+      title: 'To Delete',
+      code: 'const d = 1;',
+      language: 'typescript',
+      tags: [],
+      createdAt: '2026-09-24T10:00:00Z',
+      updatedAt: '2026-09-24T11:00:00Z',
+    },
+  ];
+  const incoming = [
+    {
+      ...base[0]!,
+      deletedAt: '2026-09-24T12:00:00Z',
+    },
+  ];
+
+  const result = mergeSnippets(base, incoming);
+  assert.strictEqual(result.merged.length, 0);
+  assert.deepStrictEqual(result.tombstones, ['s-del']);
+});

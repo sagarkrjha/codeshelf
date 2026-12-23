@@ -19,12 +19,15 @@ export interface SnippetConflict {
   incomingHash: string;
 }
 
+export type SnippetWithTombstone = Snippet & { deletedAt?: string };
+
 export interface SnippetMergeResult {
   merged: Snippet[];
   added: number;
   updated: number;
   unchanged: number;
   conflicts: SnippetConflict[];
+  tombstones: string[];
 }
 
 function hashSnippetContent(snippet: Snippet): string {
@@ -75,12 +78,30 @@ function mergeRevisions(
  * - On equal timestamps with divergent content, preserves both versions in history and emits a conflict entry.
  */
 export function mergeSnippets(
-  baseSnippets: Snippet[],
-  incomingSnippets: Snippet[]
+  baseSnippets: SnippetWithTombstone[],
+  incomingSnippets: SnippetWithTombstone[]
 ): SnippetMergeResult {
-  const map = new Map<string, Snippet>();
+  const map = new Map<string, SnippetWithTombstone>();
+  const tombstones = new Map<string, number>();
+
+  const recordTombstone = (s: SnippetWithTombstone): boolean => {
+    if (!s.deletedAt) return false;
+    const deletedMs = new Date(s.deletedAt).getTime();
+    if (!Number.isFinite(deletedMs)) return false;
+    const prev = tombstones.get(s.id);
+    if (prev === undefined || deletedMs > prev) {
+      tombstones.set(s.id, deletedMs);
+    }
+    return true;
+  };
+
   baseSnippets.forEach((s) => {
-    if (s.id) map.set(s.id, s);
+    if (!s.id) return;
+    if (recordTombstone(s)) {
+      map.delete(s.id);
+      return;
+    }
+    map.set(s.id, s);
   });
 
   let added = 0;
@@ -89,7 +110,27 @@ export function mergeSnippets(
   const conflicts: SnippetConflict[] = [];
 
   for (const incoming of incomingSnippets) {
-    if (!incoming.id || !incoming.title) continue;
+    if (!incoming.id) continue;
+    if (recordTombstone(incoming)) {
+      const deletedMs = tombstones.get(incoming.id)!;
+      const existing = map.get(incoming.id);
+      if (existing && new Date(existing.updatedAt).getTime() <= deletedMs) {
+        map.delete(incoming.id);
+        updated++;
+      }
+      continue;
+    }
+    if (!incoming.title) continue;
+
+    const tombstoneMs = tombstones.get(incoming.id);
+    if (tombstoneMs !== undefined) {
+      const incomingUpdatedMs = new Date(incoming.updatedAt).getTime();
+      if (incomingUpdatedMs <= tombstoneMs) {
+        unchanged++;
+        continue;
+      }
+      tombstones.delete(incoming.id);
+    }
 
     if (!map.has(incoming.id)) {
       map.set(incoming.id, incoming);
@@ -162,5 +203,6 @@ export function mergeSnippets(
     updated,
     unchanged,
     conflicts,
+    tombstones: Array.from(tombstones.keys()).sort(),
   };
 }
