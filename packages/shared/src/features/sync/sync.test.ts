@@ -105,3 +105,73 @@ test('mergeSnippets keeps existing snippet when base is newer', () => {
   assert.strictEqual(result.unchanged, 1);
   assert.strictEqual(result.merged[0]?.title, 'Newer Base Title');
 });
+
+test('mergeSnippets reports conflict and preserves incoming snapshot on equal timestamps with divergent content', () => {
+  const base: Snippet[] = [
+    {
+      id: 's-conflict',
+      title: 'Title A',
+      code: 'const a = 1;',
+      language: 'typescript',
+      tags: [],
+      version: 2,
+      createdAt: '2026-09-24T10:00:00Z',
+      updatedAt: '2026-09-24T12:00:00Z',
+    },
+  ];
+  const incoming: Snippet[] = [
+    {
+      id: 's-conflict',
+      title: 'Title B',
+      code: 'const b = 2;',
+      language: 'typescript',
+      tags: [],
+      version: 2,
+      createdAt: '2026-09-24T10:00:00Z',
+      updatedAt: '2026-09-24T12:00:00Z',
+    },
+  ];
+
+  const result = mergeSnippets(base, incoming);
+  assert.strictEqual(result.conflicts.length, 1);
+  assert.strictEqual(result.conflicts[0]?.id, 's-conflict');
+  assert.strictEqual(result.conflicts[0]?.reason, 'equal_timestamp_divergence');
+  assert.ok(result.merged[0]?.history?.some((r) => r.code === 'const b = 2;'));
+});
+
+test('mergeSnippets preserves distinct revisions that share the same version number', () => {
+  const base: Snippet[] = [
+    {
+      id: 's-rev',
+      title: 'Shared Version',
+      code: 'const latest = 3;',
+      language: 'typescript',
+      tags: [],
+      version: 3,
+      createdAt: '2026-09-24T10:00:00Z',
+      updatedAt: '2026-09-24T13:00:00Z',
+      history: [
+        { version: 2, code: 'const v2a = 1;', changeSummary: 'device A', timestamp: '2026-09-24T11:00:00Z' },
+      ],
+    },
+  ];
+  const incoming: Snippet[] = [
+    {
+      id: 's-rev',
+      title: 'Shared Version',
+      code: 'const older = 2;',
+      language: 'typescript',
+      tags: [],
+      version: 2,
+      createdAt: '2026-09-24T10:00:00Z',
+      updatedAt: '2026-09-24T11:30:00Z',
+      history: [
+        { version: 2, code: 'const v2b = 2;', changeSummary: 'device B', timestamp: '2026-09-24T11:15:00Z' },
+      ],
+    },
+  ];
+
+  const result = mergeSnippets(base, incoming);
+  assert.strictEqual(result.conflicts.length, 0);
+  assert.strictEqual(result.merged[0]?.history?.length, 2);
+});

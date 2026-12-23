@@ -95,14 +95,26 @@ function atomicWriteFileSync(filePath: string, content: string): void {
   }
 }
 
+function backupCorruptFile(filePath: string): void {
+  try {
+    if (fs.existsSync(filePath)) {
+      const backupPath = `${filePath}.corrupt.${Date.now()}.bak`;
+      fs.copyFileSync(filePath, backupPath);
+      console.warn('[CodeShelf Desktop] Backed up corrupt storage file to:', backupPath);
+    }
+  } catch (err) {
+    console.warn('[CodeShelf Desktop] Failed to back up corrupt storage file:', filePath, err);
+  }
+}
+
 export function writeConfigFile(incomingConfig: Partial<CodeShelfConfig>): boolean {
   ensureStorageDir();
   try {
     const current = readConfigFile();
     const merged = mergeConfig(current, incomingConfig);
     const data = JSON.stringify(merged, null, 2);
-    lastKnownConfigContent = data;
     atomicWriteFileSync(CONFIG_FILE, data);
+    lastKnownConfigContent = data;
     if (process.platform !== 'win32') {
       try {
         fs.chmodSync(CONFIG_FILE, 0o600);
@@ -126,8 +138,10 @@ export function readSnippetsFromFile(): Snippet[] | null {
       lastKnownSnippetsContent = data;
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed)) return parsed;
+      backupCorruptFile(PRIMARY_STORAGE_FILE);
     } catch (err) {
       console.error('Failed to read snippets.json:', err);
+      backupCorruptFile(PRIMARY_STORAGE_FILE);
     }
   }
 
@@ -136,14 +150,14 @@ export function readSnippetsFromFile(): Snippet[] | null {
 
 /**
  * Writes snippets directly to snippets.json using atomic writes.
- * Does NOT perform union merge so snippet deletions and edits persist cleanly.
+ * Updates lastKnownSnippetsContent ONLY after atomic persistence succeeds.
  */
 export function writeSnippetsToFile(snippets: Snippet[]): boolean {
   ensureStorageDir();
   try {
     const data = JSON.stringify(snippets, null, 2);
-    lastKnownSnippetsContent = data;
     atomicWriteFileSync(PRIMARY_STORAGE_FILE, data);
+    lastKnownSnippetsContent = data;
     return true;
   } catch (err) {
     console.error('Failed to write snippets file:', err);

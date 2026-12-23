@@ -105,22 +105,23 @@ export class SnippetsStorage {
   };
 
   public getConfig = (): CodeShelfConfig => {
-    try {
-      if (fs.existsSync(CONFIG_FILE)) {
+    if (fs.existsSync(CONFIG_FILE)) {
+      try {
         const raw = fs.readFileSync(CONFIG_FILE, 'utf-8');
         this.lastKnownConfigContent = raw;
         return validateConfig(JSON.parse(raw));
+      } catch (err) {
+        console.error('CodeShelf: Error reading config file (preserving corrupt file):', err);
+        return { ...DEFAULT_CODESHELF_CONFIG };
       }
-    } catch (err) {
-      console.error('CodeShelf: Error reading config file:', err);
     }
 
-    // If config doesn't exist, create default config file
+    // Only create default config when config.json does not exist yet
     try {
       ensureDirExists(CODESHELF_DIR);
       const defaultStr = JSON.stringify(DEFAULT_CODESHELF_CONFIG, null, 2);
-      this.lastKnownConfigContent = defaultStr;
       fs.writeFileSync(CONFIG_FILE, defaultStr, 'utf-8');
+      this.lastKnownConfigContent = defaultStr;
     } catch (err) {
       console.error('CodeShelf: Error initializing config file:', err);
     }
@@ -134,8 +135,21 @@ export class SnippetsStorage {
       const current = this.getConfig();
       const merged = mergeConfig(current, incoming);
       const data = JSON.stringify(merged, null, 2);
+      const tempPath = path.join(CODESHELF_DIR, `.config.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`);
+      fs.writeFileSync(tempPath, data, 'utf-8');
+      try {
+        fs.renameSync(tempPath, CONFIG_FILE);
+      } catch (renameErr) {
+        if (fs.existsSync(tempPath)) {
+          try {
+            fs.unlinkSync(tempPath);
+          } catch (unlinkErr) {
+            console.warn('CodeShelf: Failed to clean up temp config file:', tempPath, unlinkErr);
+          }
+        }
+        throw renameErr;
+      }
       this.lastKnownConfigContent = data;
-      fs.writeFileSync(CONFIG_FILE, data, 'utf-8');
       return merged;
     } catch (err) {
       console.error('CodeShelf: Error saving config file:', err);

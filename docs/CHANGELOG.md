@@ -4,6 +4,19 @@ All notable changes to the **CodeShelf** project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-23
+
+### Security
+- **IPC Config Validation**: Added `validateConfig` and non-object/array checks on `SAVE_CONFIG_SYNC` and `SAVE_CONFIG` in `apps/desktop/electron/ipc/registerIpcHandlers.ts`.
+- **Safe Preload Config Fallback**: Replaced `null as unknown as CodeShelfConfig` with `{ ...DEFAULT_CODESHELF_CONFIG }` in `apps/desktop/electron/preload.ts`.
+- **Security Documentation**: Added `docs/SECURITY.md`.
+
+### Fixed
+- **Storage Atomic Write Safety (Desktop & VS Code)**: Removed `fs.unlinkSync` before `fs.renameSync`, removed unsafe direct `fs.writeFileSync` overwrite fallback, removed synchronous busy-wait spin loops, and logged `fsyncSync` warnings in `apps/desktop/electron/services/storageService.ts` and `apps/vscode/src/shared/storage.ts`.
+
+### Added
+- **Version-Control Abstraction Boundary**: Added `packages/shared/src/version-control/` (`VersionControlService`, `VersionControlError`, `UnavailableVersionControlAdapter`, validating `MiniGitAdapter`, and idempotent `planLegacySnippetMigration`) with unit tests (`76/76` passing) and docs (`docs/VERSION-CONTROL.md`, `docs/MIGRATION.md`).
+
 ## [0.4.0] - 2026-12-23
 
 ### Security

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, nativeTheme, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,7 @@ export function createMainWindow(options: WindowOptions): BrowserWindow {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       preload: options.preloadPath,
     },
   });
@@ -40,6 +40,21 @@ export function createMainWindow(options: WindowOptions): BrowserWindow {
   const devUrl =
     process.env.VITE_DEV_SERVER_URL ||
     (process.argv.includes('--dev') ? 'http://localhost:5173?app=1' : null);
+
+  // Enforce Content Security Policy for renderer responses
+  const isDev = Boolean(devUrl);
+  const csp = isDev
+    ? "default-src 'self' http://localhost:5173; script-src 'self' 'unsafe-inline' http://localhost:5173; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' http://localhost:5173 ws://localhost:5173 https://generativelanguage.googleapis.com https://api.github.com;"
+    : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://generativelanguage.googleapis.com https://api.github.com;";
+
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp],
+      },
+    });
+  });
 
   // In production bundle: __dirname is apps/desktop/dist
   // In dev / unbundled: __dirname is apps/desktop/electron/window or apps/desktop/electron
