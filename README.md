@@ -1,79 +1,66 @@
 # CodeShelf
 
-[![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/sagarkrjha/codeshelf/total?color=blue&label=Downloads&logo=github)](https://github.com/sagarkrjha/codeshelf/releases)
-[![GitHub Release](https://img.shields.io/github/v/release/sagarkrjha/codeshelf?color=green&label=Latest%20Release&logo=github)](https://github.com/sagarkrjha/codeshelf/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+> **CodeShelf remembers how you solved engineering problems, not just the code you wrote.**
 
-CodeShelf is a developer snippet and knowledge management system spanning desktop and IDE environments. It provides a local-first workspace to capture, curate, search, and reuse code snippets across daily development workflows.
+CodeShelf is a local-first developer knowledge and snippet reuse tool across **VS Code**, **Desktop (Electron)**, and **Web**. All snippets and configuration live locally in plain JSON (`~/.codeshelf/snippets.json` and `~/.codeshelf/config.json`) with no mandatory cloud account.
 
----
+## Core Workflow
 
-## Why CodeShelf?
+1. **Capture** — Save code from VS Code or the Desktop/Web editor.
+2. **Enrich** — Add context (`problemStatement`, `sourceUrl`, `limitations`, tags, categories, and optional Gemini AI autofill).
+3. **Retrieve** — Use the single-step live VS Code QuickPick powered by `rankSnippetsWithReasons()` to search by problem, language, tag, or code and see *why* each snippet matched.
+4. **Reuse** — Press **Enter** to insert directly at the cursor, or use inline buttons to copy code or open the source URL.
+5. **Version** — Keep revision snapshots, Myers line diffs, and deletion tombstones.
 
-Software engineers often solve recurring, non-trivial problems—such as custom concurrency patterns, tricky configurations, boilerplate, and database queries. Storing these solutions across browser bookmarks, ephemeral gists, or chat logs introduces friction and context switching.
+## Platform Support & Limitations
 
-CodeShelf centralizes this institutional knowledge in a single, local-first storage directory (`~/.codeshelf/`) synchronized bidirectionally between your desktop workspace and code editor.
+| Platform | Persistence | Cross-Process `.lock` | Status |
+|----------|-------------|----------------------|--------|
+| **Linux Desktop** | Atomic `.tmp` + `fsyncSync` + `renameSync` | Ownership-token `.lock` + PID check | Verified on Linux x64 |
+| **VS Code Extension** | Atomic `.tmp` + `fsyncSync` + `renameSync` + `tombstones.json` | Ownership-token `.lock` + PID check | Verified on Linux x64 |
+| **Windows / macOS Desktop** | Same atomic write path | Same `.lock` path | Packaged in CI; runtime behavior not yet verified on real Windows/macOS hardware |
+| **Browser (Chromium)** | File System Access API (`createWritable`) | Not available (browser API limit) | No POSIX `fsync`/locking |
+| **Browser (Firefox / Safari)** | `localStorage` fallback | Not available | Local browser storage only |
 
----
+## Security & Privacy
 
-## Highlights
+- **Local-first**: No account or cloud sync is required.
+- **API keys**: Gemini integration is optional; keys are stripped from `localStorage`, stripped from Vite `/api/storage/config` HTTP/WebSocket payloads, and `config.json` is restricted to `0o600` on POSIX systems.
+- **Electron hardening**: `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, `Content-Security-Policy`, IPC sender-frame validation (`isTrustedSender`), `DOMPurify` HTML sanitization, path containment checks (`realpathSync` + `path.relative`), and optional SHA-256 verification on update downloads.
+- **Dependency audit**: `pnpm audit --audit-level=high` reports `0 critical, 0 high` vulnerabilities.
 
-- **Desktop, Web & IDE Environments**: Native desktop applications for Windows, macOS, and Linux, paired with a dedicated Visual Studio Code extension.
-- **Local-First & Offline**: Stored directly on disk at `~/.codeshelf/` using atomic writes. Operates 100% offline without mandatory network accounts.
-- **In-Editor Capture & Quick Insertion**: Capture selected editor code with heuristics or AI, and insert curated snippets at your cursor via global VS Code shortcuts.
-- **Technology-Aware Taxonomy**: Canonical normalization across programming languages, dotted file extensions, and technology tags.
-- **Lexical Relevance & Facet Search**: Instant substring search, query prefix filters (`lang:`, `tag:`, `folder:`, `domain:`), and weighted token relevance scoring.
-- **Myers Visual Diff Engine**: Automatic revision snapshotting with line-by-line additions, deletions, and one-click rollback.
-- **Optional Gemini AI Autofill**: Structured usage explanations, conventional commit message generation, and automatic metadata extraction using Google Gemini models (`gemini-3.8-flash`).
-- **Markdown & Portable Exports**: Full Markdown editing with multiple syntax-highlighted code fences, YAML frontmatter, and compressed backup archives (`.json.gz`).
+## Development Setup
 
----
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @codeshelf/shared build
+pnpm typecheck
+pnpm test
+```
 
-## Supported Platforms
+Current verified status:
+- **Typecheck**: 4/4 workspace packages pass (`packages/shared`, `apps/web`, `apps/vscode`, `apps/desktop`).
+- **Tests**: **91/91** tests pass (`packages/shared`).
+- **Benchmarks**: See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-| Platform | Environments / Artifacts | Distribution Format |
-|---|---|---|
-| **Windows** | Windows 10, Windows 11 (x64) | NSIS Installer (`.exe`), Portable (`.exe`) |
-| **macOS** | Apple Silicon (`arm64`), Intel | Disk Image (`.dmg`), Zip archive |
-| **Linux** | Ubuntu, Debian, Fedora, Arch | Debian package (`.deb`), AppImage (`.AppImage`) |
-| **Visual Studio Code** | VS Code `^1.85.0`, Cursor, VSCodium | VSIX package (`.vsix`), Marketplace, Open VSX |
-| **Web** | Modern Chromium browsers (Chrome, Edge, Brave) | File System Access API, Localhost dev server |
+### Run Individual Clients
 
----
-
-## Technology Stack
-
-- **Monorepo Management**: [pnpm](https://pnpm.io/) workspaces
-- **Language**: TypeScript 7 (strict typechecking with zero emitted errors)
-- **UI Framework**: React 19, Tailwind CSS v4, Lucide icons, PrismJS
-- **Desktop Shell**: Electron 44, Context Isolation, secure IPC bridge
-- **Bundler & Tooling**: Vite 8, esbuild, @vscode/vsce
-- **Markdown & Parsing**: Unified, remark-parse, remark-stringify, marked
-- **AI Integration**: `@google/genai` (Gemini SDK with client-side credential sandboxing)
-
----
+```bash
+pnpm web:dev       # Standalone web app (Vite dev server)
+pnpm desktop:dev   # Electron desktop app
+pnpm vscode:build  # Build VS Code extension
+```
 
 ## Documentation
 
-Detailed technical documentation is available in the [`docs/`](docs/) directory:
-
-| Document | Purpose |
-|---|---|
-| [Architecture](docs/ARCHITECTURE.md) | Monorepo layout, domain models, client boundaries, and IPC security |
-| [Installation](docs/INSTALLATION.md) | Prerequisites, environment setup, build scripts, and local execution |
-| [Usage](docs/USAGE.md) | Workflows in VS Code, Desktop, and Web applications |
-| [Search](docs/SEARCH.md) | Search pipeline, query prefix syntax, tokenization, and ranking |
-| [Storage](docs/STORAGE.md) | Persistence model, atomic file writes, IndexedDB handles, and conflict merging |
-| [VS Code Extension](docs/EXTENSION.md) | Extension commands, keybindings, Activity Bar explorer, and lifecycle |
-| [Cross-Platform](docs/CROSS-PLATFORM.md) | Capabilities, constraints, and platform differences |
-| [Releases](docs/RELEASES.md) | GitHub Actions release matrix, packaging, and update mechanism |
-| [Development](docs/DEVELOPMENT.md) | Contribution standards, package boundaries, testing, and Git conventions |
-| [Benchmarks](docs/BENCHMARKS.md) | Compiler diagnostics, TAP test metrics, and micro-benchmark results |
-| [Changelog](docs/CHANGELOG.md) | Release history, version notes, and audit fixes |
-| [Contributing](docs/CONTRIBUTING.md) | Code of conduct, branch conventions, and pull request guidelines |
-
----
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Monorepo layout & module boundaries
+- [docs/STORAGE.md](docs/STORAGE.md) — Atomic writes, `.lock` protocol, corrupt-file preservation
+- [docs/SECURITY.md](docs/SECURITY.md) — Electron isolation, IPC validation, XSS sanitization
+- [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — Reproducible 1k / 10k / 50k benchmark results
+- [docs/VERSION-CONTROL.md](docs/VERSION-CONTROL.md) — Future MiniGit abstraction boundary (not yet wired)
+- [docs/MIGRATION.md](docs/MIGRATION.md) — Legacy-to-file-per-snippet migration planner
+- [docs/CHANGELOG.md](docs/CHANGELOG.md) — Release history
 
 ## License
 
-CodeShelf is open source under the [MIT License](LICENSE).
+MIT — see [LICENSE](LICENSE).
