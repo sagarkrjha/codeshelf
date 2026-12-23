@@ -115,6 +115,20 @@ export function registerCaptureCommand(
           .filter(Boolean)
       : autofill.tags;
 
+    // Optional contextual knowledge fields (Enter to skip)
+    const problemStatement = await vscode.window.showInputBox({
+      prompt: 'Problem solved (optional — press Enter to skip)',
+      placeHolder: 'e.g. Prevent concurrent write races across Node processes',
+    });
+    const limitations = await vscode.window.showInputBox({
+      prompt: 'Known limitations or caveats (optional — press Enter to skip)',
+      placeHolder: 'e.g. Assumes shared local filesystem',
+    });
+    const sourceUrl = await vscode.window.showInputBox({
+      prompt: 'Source URL (optional — press Enter to skip)',
+      placeHolder: 'e.g. https://nodejs.org/api/fs.html',
+    });
+
     // Create & Validate
     const normalizedLang = canonicalizeLanguage(languageId);
     const normalizedTech = normalizeTechnologies(technology || [normalizedLang]);
@@ -131,6 +145,9 @@ export function registerCaptureCommand(
       technology: normalizedTech,
       tags: normalizedTagsList,
       complexity: autofill.complexity,
+      ...(problemStatement?.trim() ? { problemStatement: problemStatement.trim() } : {}),
+      ...(limitations?.trim() ? { limitations: limitations.trim() } : {}),
+      ...(sourceUrl?.trim() ? { sourceUrl: sourceUrl.trim() } : {}),
     };
 
     const validation = validateCreateSnippetInput(snippetInput);
@@ -152,6 +169,9 @@ export function registerCaptureCommand(
       technology: snippetInput.technology,
       tags: snippetInput.tags || [],
       complexity: snippetInput.complexity,
+      ...(snippetInput.problemStatement ? { problemStatement: snippetInput.problemStatement } : {}),
+      ...(snippetInput.limitations ? { limitations: snippetInput.limitations } : {}),
+      ...(snippetInput.sourceUrl ? { sourceUrl: snippetInput.sourceUrl } : {}),
       version: 1,
       createdAt: now,
       updatedAt: now,
