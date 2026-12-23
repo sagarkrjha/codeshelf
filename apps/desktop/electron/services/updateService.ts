@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import {
   isNewerVersion,
   type AppUpdateInfo,
@@ -150,7 +151,8 @@ function sanitizeDownloadFilename(rawName?: string): string {
 export async function downloadUpdateFile(
   rawUrl: string,
   fileName?: string,
-  onProgress?: (progress: DownloadProgress) => void
+  onProgress?: (progress: DownloadProgress) => void,
+  expectedSha256?: string
 ): Promise<DownloadResult> {
   const downloadsDir = path.resolve(app.getPath('downloads'));
   const safeName = sanitizeDownloadFilename(fileName);
@@ -191,6 +193,7 @@ export async function downloadUpdateFile(
   let downloaded = 0;
 
   const outStream = fs.createWriteStream(targetPath);
+  const hasher = expectedSha256 ? crypto.createHash('sha256') : null;
   const reader = response.body?.getReader();
   if (!reader) {
     outStream.close();
@@ -202,8 +205,10 @@ export async function downloadUpdateFile(
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
-        downloaded += value.length;
-        outStream.write(Buffer.from(value));
+        const buf = Buffer.from(value);
+        downloaded += buf.length;
+        if (hasher) hasher.update(buf);
+        outStream.write(buf);
         if (onProgress && total > 0) {
           onProgress({
             percent: Math.min(100, Math.round((downloaded / total) * 100)),
@@ -217,6 +222,13 @@ export async function downloadUpdateFile(
       outStream.end(() => resolve());
       outStream.on('error', reject);
     });
+    if (hasher && expectedSha256) {
+      const actual = hasher.digest('hex');
+      if (actual.toLowerCase() !== expectedSha256.trim().toLowerCase()) {
+        fs.unlinkSync(targetPath);
+        throw new Error(`Update checksum mismatch (expected ${expectedSha256}, got ${actual}).`);
+      }
+    }
     return { success: true, filePath: targetPath, fileName: safeName };
   } catch (err) {
     outStream.close();
