@@ -95,33 +95,33 @@ export class SnippetsStorage {
   public saveSnippets = async (snippets: Snippet[], options?: { skipMerge?: boolean }): Promise<void> => {
     try {
       ensureDirExists(CODESHELF_DIR);
-      // Direct write if skipMerge is requested (e.g. for deletions), otherwise merge with disk
-      const finalSnippets = options?.skipMerge
-        ? snippets
-        : (() => {
-            const diskSnippets = this.getSnippets();
-            return diskSnippets.length > 0 ? mergeSnippets(diskSnippets, snippets).merged : snippets;
-          })();
-
-      const data = JSON.stringify(finalSnippets, null, 2);
-      this.lastKnownFileContent = data;
-
-      // Atomic write via temporary sibling file with durability barrier and retry loop
-      const tempPath = path.join(CODESHELF_DIR, `.snippets.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`);
-      fs.writeFileSync(tempPath, data, 'utf-8');
-
-      // Durability barrier
-      try {
-        const fd = fs.openSync(tempPath, 'r+');
-        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-      } catch (fsyncErr) {
-        console.warn('CodeShelf: fsync durability barrier failed:', fsyncErr);
-      }
-
-      // Atomic directory swap protected by shared .lock protocol.
+      // Lock the ENTIRE read -> merge -> temp write -> fsync -> rename transaction.
       withFileLock(PRIMARY_SNIPPETS_FILE, () => {
+        const finalSnippets = options?.skipMerge
+          ? snippets
+          : (() => {
+              const diskSnippets = this.getSnippets();
+              return diskSnippets.length > 0 ? mergeSnippets(diskSnippets, snippets).merged : snippets;
+            })();
+
+        const data = JSON.stringify(finalSnippets, null, 2);
+        const tempPath = path.join(
+          CODESHELF_DIR,
+          `.snippets.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
+        );
+        fs.writeFileSync(tempPath, data, 'utf-8');
+
+        // Durability barrier
+        try {
+          const fd = fs.openSync(tempPath, 'r+');
+          try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+        } catch (fsyncErr) {
+          console.warn('CodeShelf: fsync durability barrier failed:', fsyncErr);
+        }
+
         try {
           fs.renameSync(tempPath, PRIMARY_SNIPPETS_FILE);
+          this.lastKnownFileContent = data;
         } catch (renameErr) {
           if (fs.existsSync(tempPath)) {
             try {

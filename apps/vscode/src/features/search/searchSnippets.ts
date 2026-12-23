@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { Snippet } from '@codeshelf/shared';
+import { rankSnippetsWithReasons, type Snippet } from '@codeshelf/shared';
 import type { SnippetsStorage } from '../../shared/storage';
 import type { SnippetTreeItem } from '../explorer/snippetsTree';
 
@@ -54,19 +54,38 @@ export function registerSearchCommands(
         return;
       }
 
-      const items = snippets.map((s) => {
+      const query = await vscode.window.showInputBox({
+        prompt: 'Describe the problem, language, tag, or leave blank to browse all',
+        placeHolder: 'e.g. concurrent file writes typescript',
+      });
+      if (query === undefined) return;
+
+      const ranked = rankSnippetsWithReasons(query, snippets);
+      if (ranked.length === 0) {
+        vscode.window.showInformationMessage(`CodeShelf: No snippets matched "${query}".`);
+        return;
+      }
+
+      const items = ranked.map(({ snippet: s, matchReasons }) => {
         const folderOrCat = s.folder || s.category;
         const tagsStr = s.tags && s.tags.length > 0 ? ` • #${s.tags.join(' #')}` : '';
+        const reasonStr = matchReasons.length > 0 ? ` • matched: ${matchReasons.join(', ')}` : '';
+        const contextLine = s.problemStatement
+          ? `Problem: ${s.problemStatement}`
+          : s.code.split(/\r?\n/)[0] || '';
+        const limitSuffix = s.limitations ? ` | Limits: ${s.limitations}` : '';
         return {
           label: s.title,
-          description: `[${s.language}]${folderOrCat ? ` • ${folderOrCat}` : ''}${tagsStr}`,
-          detail: s.code.split(/\r?\n/)[0] || '',
+          description: `[${s.language}]${folderOrCat ? ` • ${folderOrCat}` : ''}${tagsStr}${reasonStr}`,
+          detail: `${contextLine}${limitSuffix}`,
           snippet: s,
         };
       });
 
       const selected = await vscode.window.showQuickPick(items, {
-        placeHolder: 'Search snippets by title, folder, tags, or language...',
+        placeHolder: query
+          ? `Results for "${query}" (${items.length}) — select to insert or copy`
+          : 'Select a snippet to insert or copy...',
         matchOnDescription: true,
         matchOnDetail: true,
       });
