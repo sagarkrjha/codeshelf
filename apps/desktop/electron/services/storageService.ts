@@ -75,56 +75,23 @@ function atomicWriteFileSync(filePath: string, content: string): void {
     } finally {
       fs.closeSync(fd);
     }
-  } catch (err) {
-    // If opening/fsync fails, continue to swap attempt
+  } catch (fsyncErr) {
+    console.warn('[CodeShelf Desktop] fsyncSync warning for temp file:', tempPath, fsyncErr);
   }
 
-  // 3. Atomic directory swap with retry loop for Windows file lock contention (EBUSY / EPERM)
-  const maxRetries = 3;
-  const backoffDelays = [10, 25, 50]; // milliseconds
-
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      fs.renameSync(tempPath, filePath);
-      return; // Atomic swap succeeded!
-    } catch (err: any) {
-      const isWindowsLockError =
-        process.platform === 'win32' &&
-        (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES');
-
-      if (isWindowsLockError && attempt < maxRetries) {
-        // Proactively attempt unlinking target if lingering advisory lock permits
-        try {
-          if (fs.existsSync(filePath)) {
-            fs.unlinkSync(filePath);
-          }
-        } catch {
-          // Ignore unlink errors during retry
-        }
-
-        // Synchronous sleep / busy-wait with exponential backoff delay
-        const delay = backoffDelays[attempt] ?? 50;
-        const start = Date.now();
-        while (Date.now() - start < delay) {
-          // busy wait spin for short millisecond intervals
-        }
-        continue;
-      }
-
-      // If last attempt or non-Windows error, fall back to direct overwrite
+  // 3. Atomic directory swap. Never unlink the sole valid destination file
+  //    or fall back to an unsafe direct overwrite — preserve the previous valid copy.
+  try {
+    fs.renameSync(tempPath, filePath);
+  } catch (renameErr) {
+    if (fs.existsSync(tempPath)) {
       try {
-        fs.writeFileSync(filePath, content, 'utf-8');
-        return;
-      } finally {
-        if (fs.existsSync(tempPath)) {
-          try {
-            fs.unlinkSync(tempPath);
-          } catch (unlinkErr) {
-            console.warn('[CodeShelf Desktop] Failed to clean up temp file:', tempPath, unlinkErr);
-          }
-        }
+        fs.unlinkSync(tempPath);
+      } catch (unlinkErr) {
+        console.warn('[CodeShelf Desktop] Failed to clean up temp file:', tempPath, unlinkErr);
       }
     }
+    throw renameErr;
   }
 }
 

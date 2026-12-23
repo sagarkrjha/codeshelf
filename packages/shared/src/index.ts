@@ -12,5 +12,6 @@ export * from './features/crypto';
 export * from './features/compression';
 export * from './features/config';
 export * from './features/ai';
+export * from './version-control';
 
 

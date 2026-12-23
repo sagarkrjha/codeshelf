@@ -85,33 +85,11 @@ export class SnippetsStorage {
         console.warn('CodeShelf: fsync durability barrier failed:', fsyncErr);
       }
 
-      // Retry swap on Windows lock contention
-      const backoff = [10, 25, 50];
-      let swapped = false;
-      for (let attempt = 0; attempt <= 3; attempt++) {
-        try {
-          fs.renameSync(tempPath, PRIMARY_SNIPPETS_FILE);
-          swapped = true;
-          break;
-        } catch (err: any) {
-          const isWinLock = process.platform === 'win32' && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES');
-          if (isWinLock && attempt < 3) {
-            try {
-              if (fs.existsSync(PRIMARY_SNIPPETS_FILE)) fs.unlinkSync(PRIMARY_SNIPPETS_FILE);
-            } catch (unlinkErr) {
-              console.warn('CodeShelf: Failed to remove locked snippets file before retry:', unlinkErr);
-            }
-            const start = Date.now();
-            const delay = backoff[attempt] ?? 50;
-            while (Date.now() - start < delay) {}
-            continue;
-          }
-          break;
-        }
-      }
-
-      if (!swapped) {
-        fs.writeFileSync(PRIMARY_SNIPPETS_FILE, data, 'utf-8');
+      // Atomic directory swap. Never unlink the sole valid destination file
+      // or fall back to an unsafe direct overwrite — preserve the previous valid copy.
+      try {
+        fs.renameSync(tempPath, PRIMARY_SNIPPETS_FILE);
+      } catch (renameErr) {
         if (fs.existsSync(tempPath)) {
           try {
             fs.unlinkSync(tempPath);
@@ -119,6 +97,7 @@ export class SnippetsStorage {
             console.warn('CodeShelf: Failed to clean up temp snippets file:', tempPath, unlinkErr);
           }
         }
+        throw renameErr;
       }
     } catch (err) {
       console.error('CodeShelf: Error writing snippets.json file:', err);
