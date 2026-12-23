@@ -1,5 +1,6 @@
 import type { Snippet, SnippetFilter } from '@codeshelf/shared';
 import type { FacetSelection } from '../../search/index';
+import { DuplicateSnippetsBadge } from './DuplicateSnippetsBadge';
 import {
   Search,
   PanelLeftOpen,
@@ -119,10 +120,15 @@ export function SnippetListPanel({
                   : 'bg-transparent border-border-color text-text-muted'
               }`}
               onClick={onToggleSemantic}
-              title="Toggle Semantic Intent Ranking"
+              title="Toggle weighted lexical intent ranking"
             >
-              <Sparkles size={11} /> Semantic
+              <Sparkles size={11} /> Ranked
             </button>
+
+            <DuplicateSnippetsBadge
+              snippets={filteredSnippets}
+              onSelectDuplicate={(_primaryId, duplicateId) => onSelectSnippet(duplicateId)}
+            />
 
             <button
               className={`btn text-[0.7rem] py-0.5 px-2 ${
