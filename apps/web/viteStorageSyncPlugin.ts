@@ -53,55 +53,6 @@ function ensureStorage(): void {
   }
 }
 
-function mergeSnippetsInternal(baseSnippets: Snippet[], incomingSnippets: Snippet[]): Snippet[] {
-  const map = new Map<string, Snippet>();
-  baseSnippets.forEach((s) => {
-    if (s.id) map.set(s.id, s);
-  });
-
-  for (const incoming of incomingSnippets) {
-    if (!incoming.id || !incoming.title) continue;
-
-    if (!map.has(incoming.id)) {
-      map.set(incoming.id, incoming);
-    } else {
-      const existing = map.get(incoming.id)!;
-      const existingUpdated = new Date(existing.updatedAt).getTime();
-      const incomingUpdated = new Date(incoming.updatedAt).getTime();
-
-      if (incomingUpdated >= existingUpdated) {
-        const combinedHistory = [
-          ...(incoming.history || []),
-          ...(existing.history || []),
-        ].filter(
-          (rev, idx, arr) => arr.findIndex((r) => r.version === rev.version) === idx
-        );
-
-        map.set(incoming.id, {
-          ...incoming,
-          history: combinedHistory,
-        });
-      } else {
-        const combinedHistory = [
-          ...(existing.history || []),
-          ...(incoming.history || []),
-        ].filter(
-          (rev, idx, arr) => arr.findIndex((r) => r.version === rev.version) === idx
-        );
-
-        map.set(incoming.id, {
-          ...existing,
-          history: combinedHistory,
-        });
-      }
-    }
-  }
-
-  return Array.from(map.values()).sort(
-    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-  );
-}
-
 function validateConfigInternal(input: unknown): CodeShelfConfig {
   if (!input || typeof input !== 'object') {
     return { ...DEFAULT_CODESHELF_CONFIG };
@@ -330,8 +281,10 @@ function createStorageMiddleware(
       if (req.method === 'GET') {
         try {
           const config = readConfigFromDisk();
+          const safeConfig = { ...config };
+          delete safeConfig.geminiApiKey;
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(config, null, 2));
+          res.end(JSON.stringify(safeConfig, null, 2));
         } catch (err) {
           res.statusCode = 500;
           res.end(JSON.stringify({ error: String(err) }));

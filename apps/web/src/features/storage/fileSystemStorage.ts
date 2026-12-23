@@ -222,8 +222,9 @@ export async function ensurePermission(handle: FileSystemDirectoryHandle): Promi
       return true;
     }
     return false;
-  } catch {
-    return true; // optimistic — older browsers
+  } catch (err) {
+    console.warn('[CodeShelf FS] Permission check failed (failing closed):', err);
+    return false;
   }
 }
 
