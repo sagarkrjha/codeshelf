@@ -1,0 +1,36 @@
+name: Feature request
+description: Propose a focused improvement that fits Codeshelf's local-first workflow.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For open-ended brainstorming, consider starting in [GitHub Discussions](https://github.com/sagarkrjha/codeshelf/discussions).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What workflow problem are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the minimal behavior you'd like to see.
+    validations:
+      required: true
+  - type: checkboxes
+    id: clients
+    attributes:
+      label: Relevant Clients
+      options:
+        - label: Desktop (Electron)
+        - label: VS Code Extension
+        - label: Web App (Browser)
+        - label: Shared Package (@codeshelf/shared)
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: Non-goals or alternatives considered (optional)
