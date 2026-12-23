@@ -206,3 +206,18 @@ export function mergeSnippets(
     tombstones: Array.from(tombstones.keys()).sort(),
   };
 }
+
+/**
+ * Creates a deletion tombstone preserving snippet identity and timestamp
+ * so deletions propagate cleanly across clients without resurrection.
+ */
+export function createDeletionTombstone(
+  snippet: Snippet,
+  deletedAt: string = new Date().toISOString()
+): SnippetWithTombstone {
+  return {
+    ...snippet,
+    deletedAt,
+    updatedAt: deletedAt,
+  };
+}

@@ -51,22 +51,24 @@ function measure(label: string, iterations: number, fn: () => void): void {
   console.log(`${label.padEnd(42)} p50=${p50}ms  p95=${p95}ms  heap=${heapMb}MB`);
 }
 
-console.log(`CodeShelf 10k-Snippet Benchmark`);
+const CORPUS_SIZE = Number(process.argv[2] || process.env.BENCH_SIZE || 10_000);
+console.log(`CodeShelf Benchmark (${CORPUS_SIZE.toLocaleString()} snippets)`);
 console.log(`Node ${process.version} | ${os.platform()} ${os.arch()} | ${os.cpus()[0]?.model ?? 'CPU'}`);
 console.log('');
 
-const corpus = buildCorpus(10_000);
-const incoming = corpus.slice(0, 1_000).map((s, idx) =>
+const corpus = buildCorpus(CORPUS_SIZE);
+const incomingCount = Math.max(100, Math.floor(CORPUS_SIZE * 0.1));
+const incoming = corpus.slice(0, incomingCount).map((s, idx) =>
   idx % 2 === 0
     ? { ...s, code: `${s.code}\n// updated\n`, updatedAt: new Date(Date.UTC(2026, 5, 1) + idx * 1000).toISOString() }
     : s
 );
 
-measure('rankSnippetsByQuery (10,000 snippets)', 10, () => {
+measure(`rankSnippetsByQuery (${CORPUS_SIZE.toLocaleString()} snippets)`, 10, () => {
   rankSnippetsByQuery('react performance helper', corpus);
 });
 
-measure('mergeSnippets (10k base + 1k incoming)', 5, () => {
+measure(`mergeSnippets (${CORPUS_SIZE} base + ${incomingCount} incoming)`, 5, () => {
   mergeSnippets(corpus, incoming);
 });
 
