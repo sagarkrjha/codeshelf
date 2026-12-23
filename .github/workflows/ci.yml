@@ -14,8 +14,12 @@ concurrency:
 
 jobs:
   validate:
-    name: Lint, Typecheck & Tests
-    runs-on: ubuntu-latest
+    name: Lint, Typecheck & Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
