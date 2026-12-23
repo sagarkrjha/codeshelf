@@ -16,6 +16,18 @@ import {
   quitAndInstallUpdate,
 } from '../services/updateService';
 
+function isTrustedSender(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): boolean {
+  const url = event.senderFrame?.url || '';
+  if (!url) return false;
+  if (url.startsWith('file://')) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.origin === 'http://localhost:5173';
+  } catch {
+    return false;
+  }
+}
+
 export function registerIpcHandlers(): void {
   // Synchronous Snippets Handlers
   ipcMain.on(IPC_CHANNELS.GET_SNIPPETS_SYNC, (event) => {
@@ -78,7 +90,8 @@ export function registerIpcHandlers(): void {
   });
 
   // External URLs
-  ipcMain.handle(IPC_CHANNELS.OPEN_EXTERNAL_URL, async (_e, rawUrl: string) => {
+  ipcMain.handle(IPC_CHANNELS.OPEN_EXTERNAL_URL, async (event, rawUrl: string) => {
+    if (!isTrustedSender(event)) return false;
     try {
       const parsed = new URL(rawUrl);
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
@@ -93,6 +106,9 @@ export function registerIpcHandlers(): void {
 
   // Update Download & Install
   ipcMain.handle(IPC_CHANNELS.DOWNLOAD_UPDATE_FILE, async (event, url: string, fileName?: string) => {
+    if (!isTrustedSender(event)) {
+      throw new Error('Untrusted IPC sender rejected.');
+    }
     return downloadUpdateFile(url, fileName, (progress) => {
       if (!event.sender.isDestroyed()) {
         event.sender.send(IPC_CHANNELS.DOWNLOAD_PROGRESS, progress);
@@ -113,7 +129,8 @@ export function registerIpcHandlers(): void {
     return null;
   }
 
-  ipcMain.handle(IPC_CHANNELS.LAUNCH_INSTALLER, async (_e, filePath: string) => {
+  ipcMain.handle(IPC_CHANNELS.LAUNCH_INSTALLER, async (event, filePath: string) => {
+    if (!isTrustedSender(event)) return false;
     const resolvedTarget = resolveDownloadTarget(filePath);
     if (resolvedTarget) {
       await shell.openPath(resolvedTarget);
@@ -122,7 +139,8 @@ export function registerIpcHandlers(): void {
     return false;
   });
 
-  ipcMain.handle(IPC_CHANNELS.QUIT_AND_INSTALL_UPDATE, async (_e, filePath?: string) => {
+  ipcMain.handle(IPC_CHANNELS.QUIT_AND_INSTALL_UPDATE, async (event, filePath?: string) => {
+    if (!isTrustedSender(event)) return false;
     const resolvedTarget = resolveDownloadTarget(filePath);
     if (resolvedTarget) {
       return quitAndInstallUpdate(resolvedTarget);
