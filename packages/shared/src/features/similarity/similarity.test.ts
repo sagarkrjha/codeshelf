@@ -128,3 +128,33 @@ test('findDuplicateSnippets detects exact normalized-code duplicates', async () 
   assert.strictEqual(dupes[0]?.exact, true);
   assert.strictEqual(dupes[0]?.similarity, 1.0);
 });
+
+test('rankSnippetsWithReasons boosts problemStatement matches and reports matchReasons', async () => {
+  const { rankSnippetsWithReasons } = await import('./similarity');
+  const snippets: Snippet[] = [
+    {
+      id: 'ctx-1',
+      title: 'Retry Helper',
+      problemStatement: 'Prevent race conditions during concurrent file writes on Windows',
+      code: 'export async function withRetry(fn: () => Promise<void>) { await fn(); }',
+      language: 'typescript',
+      tags: ['reliability'],
+      createdAt: '2026-12-23T00:00:00Z',
+      updatedAt: '2026-12-23T00:00:00Z',
+    },
+    {
+      id: 'ctx-2',
+      title: 'Array Sort',
+      code: 'export const sortNums = (xs: number[]) => xs.sort((a, b) => a - b);',
+      language: 'typescript',
+      tags: ['arrays'],
+      createdAt: '2026-12-23T00:00:00Z',
+      updatedAt: '2026-12-23T00:00:00Z',
+    },
+  ];
+
+  const ranked = rankSnippetsWithReasons('concurrent race conditions', snippets);
+  assert.strictEqual(ranked.length, 1);
+  assert.strictEqual(ranked[0]?.snippet.id, 'ctx-1');
+  assert.ok(ranked[0]?.matchReasons.includes('problem'));
+});

@@ -83,21 +83,28 @@ export function findRelatedSnippets(
     .slice(0, limit);
 }
 
+export interface RankedSnippetWithReasons {
+  snippet: Snippet;
+  score: number;
+  matchReasons: string[];
+}
+
 /**
- * Ranks snippets by semantic query relevance score.
+ * Ranks snippets using weighted lexical token matching and explains which fields matched.
  */
-export function rankSnippetsByQuery(
+export function rankSnippetsWithReasons(
   query: string,
   snippets: Snippet[]
-): { snippet: Snippet; score: number }[] {
+): RankedSnippetWithReasons[] {
   const queryTokens = extractTokens(query);
   if (queryTokens.size === 0) {
-    return snippets.map((s) => ({ snippet: s, score: 0 }));
+    return snippets.map((s) => ({ snippet: s, score: 0, matchReasons: [] }));
   }
 
   return snippets
     .map((snippet) => {
       const titleTokens = extractTokens(snippet.title);
+      const problemTokens = extractTokens(snippet.problemStatement || '');
       const tagTokens = extractTokens(snippet.tags.join(' '));
       const descTokens = extractTokens(snippet.description || '');
       const codeTokens = extractTokens(snippet.code);
@@ -106,18 +113,33 @@ export function rankSnippetsByQuery(
       );
 
       let score = 0;
+      const reasons = new Set<string>();
       for (const token of queryTokens) {
-        if (titleTokens.has(token)) score += 5.0;
-        if (tagTokens.has(token)) score += 4.0;
-        if (metaTokens.has(token)) score += 3.0;
-        if (descTokens.has(token)) score += 2.0;
-        if (codeTokens.has(token)) score += 1.0;
+        if (titleTokens.has(token)) { score += 5.0; reasons.add('title'); }
+        if (problemTokens.has(token)) { score += 4.5; reasons.add('problem'); }
+        if (tagTokens.has(token)) { score += 4.0; reasons.add('tag'); }
+        if (metaTokens.has(token)) { score += 3.0; reasons.add('metadata'); }
+        if (descTokens.has(token)) { score += 2.0; reasons.add('description'); }
+        if (codeTokens.has(token)) { score += 1.0; reasons.add('code'); }
       }
 
-      return { snippet, score };
+      return { snippet, score, matchReasons: Array.from(reasons) };
     })
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Ranks snippets by weighted lexical query relevance score.
+ */
+export function rankSnippetsByQuery(
+  query: string,
+  snippets: Snippet[]
+): { snippet: Snippet; score: number }[] {
+  return rankSnippetsWithReasons(query, snippets).map(({ snippet, score }) => ({
+    snippet,
+    score,
+  }));
 }
 
 export interface DuplicateSnippetMatch {

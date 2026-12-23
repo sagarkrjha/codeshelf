@@ -37,6 +37,10 @@ export interface Snippet {
   history?: SnippetRevision[];
   markdown?: string;
   codeBlocks?: SnippetCodeBlock[];
+  problemStatement?: string;
+  sourceUrl?: string;
+  limitations?: string;
+  relatedSnippetIds?: string[];
   hash?: string;
   createdAt: string;
   updatedAt: string;
@@ -56,6 +60,10 @@ export interface CreateSnippetInput {
   complexity?: SnippetComplexity;
   markdown?: string;
   codeBlocks?: SnippetCodeBlock[];
+  problemStatement?: string;
+  sourceUrl?: string;
+  limitations?: string;
+  relatedSnippetIds?: string[];
 }
 
 export interface UpdateSnippetInput {
@@ -72,6 +80,10 @@ export interface UpdateSnippetInput {
   complexity?: SnippetComplexity;
   markdown?: string;
   codeBlocks?: SnippetCodeBlock[];
+  problemStatement?: string;
+  sourceUrl?: string;
+  limitations?: string;
+  relatedSnippetIds?: string[];
   changeSummary?: string;
 }
 
