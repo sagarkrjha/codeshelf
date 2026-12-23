@@ -124,20 +124,28 @@ export interface DuplicateSnippetMatch {
   primaryId: string;
   duplicateId: string;
   similarity: number;
+  codeSimilarity: number;
+  titleSimilarity: number;
   exact: boolean;
 }
 
 /**
  * Detects exact (whitespace-normalized) and near-duplicate snippets using Jaccard token similarity.
+ * Reports codeSimilarity and titleSimilarity separately; rejects invalid thresholds outside [0, 1].
  */
 export function findDuplicateSnippets(
   snippets: Snippet[],
   threshold = 0.85
 ): DuplicateSnippetMatch[] {
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+    throw new RangeError(`Duplicate similarity threshold must be between 0 and 1 (got ${threshold}).`);
+  }
+
   const normalized = snippets.map((s) => ({
     id: s.id,
     codeNorm: s.code.replace(/\s+/g, ' ').trim(),
-    tokens: extractTokens(`${s.title} ${s.code}`),
+    codeTokens: extractTokens(s.code),
+    titleTokens: extractTokens(s.title),
   }));
 
   const matches: DuplicateSnippetMatch[] = [];
@@ -146,9 +154,11 @@ export function findDuplicateSnippets(
     for (let j = i + 1; j < normalized.length; j++) {
       const b = normalized[j]!;
       const exact = a.codeNorm.length > 0 && a.codeNorm === b.codeNorm;
-      const similarity = exact ? 1.0 : jaccardSimilarity(a.tokens, b.tokens);
+      const codeSimilarity = exact ? 1.0 : jaccardSimilarity(a.codeTokens, b.codeTokens);
+      const titleSimilarity = jaccardSimilarity(a.titleTokens, b.titleTokens);
+      const similarity = exact ? 1.0 : Math.max(codeSimilarity, codeSimilarity * 0.8 + titleSimilarity * 0.2);
       if (exact || similarity >= threshold) {
-        matches.push({ primaryId: a.id, duplicateId: b.id, similarity, exact });
+        matches.push({ primaryId: a.id, duplicateId: b.id, similarity, codeSimilarity, titleSimilarity, exact });
       }
     }
   }

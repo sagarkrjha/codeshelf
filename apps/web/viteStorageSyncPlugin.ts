@@ -238,6 +238,17 @@ function createStorageMiddleware(
 
     // Snippets Endpoint: /api/storage/snippets
     if (url.startsWith('/api/storage/snippets')) {
+      const host = req.headers.host || '';
+      const origin = req.headers.origin || '';
+      const isLoopbackHost = /^(localhost|127\.0\.0\.1|\[\:\:1\])(:\d+)?$/i.test(host);
+      const isLoopbackOrigin = !origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[\:\:1\])(:\d+)?$/i.test(origin);
+      if (!isLoopbackHost || !isLoopbackOrigin) {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Forbidden: non-local request rejected.' }));
+        return;
+      }
+
       if (req.method === 'GET') {
         try {
           const snippets = readSnippetsFromDisk();
@@ -252,13 +263,32 @@ function createStorageMiddleware(
 
       if (req.method === 'POST') {
         try {
+          const MAX_BODY_BYTES = 10 * 1024 * 1024;
           let body = '';
+          let size = 0;
           for await (const chunk of req) {
-            body += chunk;
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            size += buf.length;
+            if (size > MAX_BODY_BYTES) {
+              res.statusCode = 413;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ error: 'Payload too large (limit 10MB).' }));
+              return;
+            }
+            body += buf.toString('utf-8');
           }
           const incoming = JSON.parse(body);
           if (Array.isArray(incoming)) {
-            const merged = writeSnippetsToDisk(incoming);
+            const valid = incoming.filter(
+              (s): s is Snippet =>
+                Boolean(s) &&
+                typeof s === 'object' &&
+                typeof (s as Partial<Snippet>).id === 'string' &&
+                (s as Partial<Snippet>).id!.trim().length > 0 &&
+                typeof (s as Partial<Snippet>).title === 'string' &&
+                (s as Partial<Snippet>).title!.trim().length > 0
+            );
+            const merged = writeSnippetsToDisk(valid);
             if (onSnippetsSaved) {
               onSnippetsSaved(merged);
             }

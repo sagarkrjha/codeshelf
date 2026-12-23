@@ -52,7 +52,6 @@ jobs:
 
       - name: Dependency Vulnerability Audit
         run: pnpm audit --audit-level=high
-        continue-on-error: true
 
       - name: Run Benchmarks
         run: pnpm run bench

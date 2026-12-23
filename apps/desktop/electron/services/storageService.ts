@@ -103,44 +103,46 @@ function withFileLock<T>(targetPath: string, fn: () => T): T {
   }
 }
 
-function atomicWriteFileSync(filePath: string, content: string): void {
-  withFileLock(filePath, () => {
-    const dir = path.dirname(filePath);
-    const tempPath = path.join(
-      dir,
-      `.${path.basename(filePath)}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
-    );
+function atomicWriteFileSyncUnlocked(filePath: string, content: string): void {
+  const dir = path.dirname(filePath);
+  const tempPath = path.join(
+    dir,
+    `.${path.basename(filePath)}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
+  );
 
-    // 1. Write content to temporary sibling file
-    fs.writeFileSync(tempPath, content, 'utf-8');
+  // 1. Write content to temporary sibling file
+  fs.writeFileSync(tempPath, content, 'utf-8');
 
-    // 2. Durability barrier: flush file buffers to physical media
+  // 2. Durability barrier: flush file buffers to physical media
+  try {
+    const fd = fs.openSync(tempPath, 'r+');
     try {
-      const fd = fs.openSync(tempPath, 'r+');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (fsyncErr) {
+    console.warn('[CodeShelf Desktop] fsyncSync warning for temp file:', tempPath, fsyncErr);
+  }
+
+  // 3. Atomic directory swap. Never unlink the sole valid destination file
+  //    or fall back to an unsafe direct overwrite — preserve the previous valid copy.
+  try {
+    fs.renameSync(tempPath, filePath);
+  } catch (renameErr) {
+    if (fs.existsSync(tempPath)) {
       try {
-        fs.fsyncSync(fd);
-      } finally {
-        fs.closeSync(fd);
+        fs.unlinkSync(tempPath);
+      } catch (unlinkErr) {
+        console.warn('[CodeShelf Desktop] Failed to clean up temp file:', tempPath, unlinkErr);
       }
-    } catch (fsyncErr) {
-      console.warn('[CodeShelf Desktop] fsyncSync warning for temp file:', tempPath, fsyncErr);
     }
+    throw renameErr;
+  }
+}
 
-    // 3. Atomic directory swap. Never unlink the sole valid destination file
-    //    or fall back to an unsafe direct overwrite — preserve the previous valid copy.
-    try {
-      fs.renameSync(tempPath, filePath);
-    } catch (renameErr) {
-      if (fs.existsSync(tempPath)) {
-        try {
-          fs.unlinkSync(tempPath);
-        } catch (unlinkErr) {
-          console.warn('[CodeShelf Desktop] Failed to clean up temp file:', tempPath, unlinkErr);
-        }
-      }
-      throw renameErr;
-    }
-  });
+function atomicWriteFileSync(filePath: string, content: string): void {
+  withFileLock(filePath, () => atomicWriteFileSyncUnlocked(filePath, content));
 }
 
 function backupCorruptFile(filePath: string): void {
@@ -158,19 +160,21 @@ function backupCorruptFile(filePath: string): void {
 export function writeConfigFile(incomingConfig: Partial<CodeShelfConfig>): boolean {
   ensureStorageDir();
   try {
-    const current = readConfigFile();
-    const merged = mergeConfig(current, incomingConfig);
-    const data = JSON.stringify(merged, null, 2);
-    atomicWriteFileSync(CONFIG_FILE, data);
-    lastKnownConfigContent = data;
-    if (process.platform !== 'win32') {
-      try {
-        fs.chmodSync(CONFIG_FILE, 0o600);
-      } catch (chmodErr) {
-        console.warn('[CodeShelf Desktop] Failed to restrict config.json permissions to 0600:', chmodErr);
+    return withFileLock(CONFIG_FILE, () => {
+      const current = readConfigFile();
+      const merged = mergeConfig(current, incomingConfig);
+      const data = JSON.stringify(merged, null, 2);
+      atomicWriteFileSyncUnlocked(CONFIG_FILE, data);
+      lastKnownConfigContent = data;
+      if (process.platform !== 'win32') {
+        try {
+          fs.chmodSync(CONFIG_FILE, 0o600);
+        } catch (chmodErr) {
+          console.warn('[CodeShelf Desktop] Failed to restrict config.json permissions to 0600:', chmodErr);
+        }
       }
-    }
-    return true;
+      return true;
+    });
   } catch (err) {
     console.error('Failed to write config file:', err);
     return false;
