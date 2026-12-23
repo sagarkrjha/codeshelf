@@ -57,42 +57,90 @@ export function readConfigFile(): CodeShelfConfig {
   }
 }
 
-function atomicWriteFileSync(filePath: string, content: string): void {
-  const dir = path.dirname(filePath);
-  const tempPath = path.join(
-    dir,
-    `.${path.basename(filePath)}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
-  );
+const LOCK_STALE_MS = 10_000;
 
-  // 1. Write content to temporary sibling file
-  fs.writeFileSync(tempPath, content, 'utf-8');
+function withFileLock<T>(targetPath: string, fn: () => T): T {
+  const lockPath = `${targetPath}.lock`;
+  let fd: number | null = null;
 
-  // 2. Durability barrier: flush file buffers to physical media
   try {
-    const fd = fs.openSync(tempPath, 'r+');
-    try {
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
+    fd = fs.openSync(lockPath, 'wx');
+  } catch (err: unknown) {
+    const code = (err as { code?: string }).code;
+    if (code === 'EEXIST') {
+      // Remove stale lockfiles left by crashed processes
+      try {
+        const stat = fs.statSync(lockPath);
+        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
+          fs.unlinkSync(lockPath);
+          fd = fs.openSync(lockPath, 'wx');
+        } else {
+          throw new Error(`Storage file is currently locked by another process: ${targetPath}`);
+        }
+      } catch (staleErr) {
+        throw staleErr;
+      }
+    } else {
+      throw err;
     }
-  } catch (fsyncErr) {
-    console.warn('[CodeShelf Desktop] fsyncSync warning for temp file:', tempPath, fsyncErr);
   }
 
-  // 3. Atomic directory swap. Never unlink the sole valid destination file
-  //    or fall back to an unsafe direct overwrite — preserve the previous valid copy.
   try {
-    fs.renameSync(tempPath, filePath);
-  } catch (renameErr) {
-    if (fs.existsSync(tempPath)) {
+    return fn();
+  } finally {
+    if (fd !== null) {
       try {
-        fs.unlinkSync(tempPath);
-      } catch (unlinkErr) {
-        console.warn('[CodeShelf Desktop] Failed to clean up temp file:', tempPath, unlinkErr);
+        fs.closeSync(fd);
+      } catch (closeErr) {
+        console.warn('[CodeShelf Desktop] Failed to close lockfile descriptor:', closeErr);
       }
     }
-    throw renameErr;
+    try {
+      if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
+    } catch (unlinkErr) {
+      console.warn('[CodeShelf Desktop] Failed to remove lockfile:', lockPath, unlinkErr);
+    }
   }
+}
+
+function atomicWriteFileSync(filePath: string, content: string): void {
+  withFileLock(filePath, () => {
+    const dir = path.dirname(filePath);
+    const tempPath = path.join(
+      dir,
+      `.${path.basename(filePath)}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
+    );
+
+    // 1. Write content to temporary sibling file
+    fs.writeFileSync(tempPath, content, 'utf-8');
+
+    // 2. Durability barrier: flush file buffers to physical media
+    try {
+      const fd = fs.openSync(tempPath, 'r+');
+      try {
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch (fsyncErr) {
+      console.warn('[CodeShelf Desktop] fsyncSync warning for temp file:', tempPath, fsyncErr);
+    }
+
+    // 3. Atomic directory swap. Never unlink the sole valid destination file
+    //    or fall back to an unsafe direct overwrite — preserve the previous valid copy.
+    try {
+      fs.renameSync(tempPath, filePath);
+    } catch (renameErr) {
+      if (fs.existsSync(tempPath)) {
+        try {
+          fs.unlinkSync(tempPath);
+        } catch (unlinkErr) {
+          console.warn('[CodeShelf Desktop] Failed to clean up temp file:', tempPath, unlinkErr);
+        }
+      }
+      throw renameErr;
+    }
+  });
 }
 
 function backupCorruptFile(filePath: string): void {
