@@ -236,8 +236,8 @@ function createStorageMiddleware(
       return;
     }
 
-    // Snippets Endpoint: /api/storage/snippets
-    if (url.startsWith('/api/storage/snippets')) {
+    // Enforce loopback-only Host & Origin for ALL /api/storage/* endpoints
+    if (url.startsWith('/api/storage/')) {
       const host = req.headers.host || '';
       const origin = req.headers.origin || '';
       const isLoopbackHost = /^(localhost|127\.0\.0\.1|\[\:\:1\])(:\d+)?$/i.test(host);
@@ -248,6 +248,10 @@ function createStorageMiddleware(
         res.end(JSON.stringify({ error: 'Forbidden: non-local request rejected.' }));
         return;
       }
+    }
+
+    // Snippets Endpoint: /api/storage/snippets
+    if (url.startsWith('/api/storage/snippets')) {
 
       if (req.method === 'GET') {
         try {

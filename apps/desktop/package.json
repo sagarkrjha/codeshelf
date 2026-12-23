@@ -31,7 +31,7 @@
   "build": {
     "appId": "com.codeshelf.desktop",
     "productName": "CodeShelf",
-    "electronVersion": "44.4.5",
+    "electronVersion": "44.9.1",
     "directories": {
       "output": "release"
     },
@@ -75,7 +75,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.2",
-    "electron": "44.4.5",
+    "electron": "44.9.1",
     "electron-builder": "^26.16.1",
     "esbuild": "^0.28.2",
     "typescript": "7.0.2"

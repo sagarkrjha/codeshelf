@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import type { Snippet } from './models/models';
-import { rankSnippetsByQuery } from './features/similarity';
+import { findDuplicateSnippets, rankSnippetsByQuery } from './features/similarity';
 import { mergeSnippets } from './features/sync/sync';
 import { parseMarkdownToSnippet, serializeSnippetToMarkdown } from './features/markdown/markdown';
 
@@ -70,6 +70,11 @@ measure(`rankSnippetsByQuery (${CORPUS_SIZE.toLocaleString()} snippets)`, 10, ()
 
 measure(`mergeSnippets (${CORPUS_SIZE} base + ${incomingCount} incoming)`, 5, () => {
   mergeSnippets(corpus, incoming);
+});
+
+const dupSample = corpus.slice(0, Math.min(CORPUS_SIZE, 1_000));
+measure(`findDuplicateSnippets (${dupSample.length} snippets)`, 3, () => {
+  findDuplicateSnippets(dupSample);
 });
 
 const sample = corpus[42]!;
