@@ -7,6 +7,7 @@ import type {
   DownloadProgress,
   DownloadResult,
 } from '@codeshelf/shared';
+import { DEFAULT_CODESHELF_CONFIG } from '@codeshelf/shared';
 import { IPC_CHANNELS } from './constants';
 
 const api: CodeShelfApi = {
@@ -47,7 +48,7 @@ const api: CodeShelfApi = {
       return ipcRenderer.sendSync(IPC_CHANNELS.GET_CONFIG_SYNC);
     } catch (err) {
       console.error('Preload: error in getConfig:', err);
-      return null as unknown as CodeShelfConfig;
+      return { ...DEFAULT_CODESHELF_CONFIG };
     }
   },
 

@@ -2,6 +2,7 @@ import { app, ipcMain, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Snippet, CodeShelfConfig } from '@codeshelf/shared';
+import { validateConfig } from '@codeshelf/shared';
 import { IPC_CHANNELS } from '../constants';
 import {
   readSnippetsFromFile,
@@ -47,11 +48,11 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.on(IPC_CHANNELS.SAVE_CONFIG_SYNC, (event, config: Partial<CodeShelfConfig>) => {
-    if (!config || typeof config !== 'object') {
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
       event.returnValue = false;
       return;
     }
-    event.returnValue = writeConfigFile(config);
+    event.returnValue = writeConfigFile(validateConfig(config));
   });
 
   // Asynchronous Config Handlers
@@ -60,10 +61,10 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.SAVE_CONFIG, async (_event, config: Partial<CodeShelfConfig>) => {
-    if (!config || typeof config !== 'object') {
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
       return false;
     }
-    return writeConfigFile(config);
+    return writeConfigFile(validateConfig(config));
   });
 
   // App & Updates Handlers
