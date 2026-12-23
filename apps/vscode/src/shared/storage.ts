@@ -25,6 +25,39 @@ export function ensureDirExists(dirPath: string) {
   }
 }
 
+const LOCK_STALE_MS = 10_000;
+
+function withFileLock<T>(targetPath: string, fn: () => T): T {
+  const lockPath = `${targetPath}.lock`;
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(lockPath, 'wx');
+  } catch (err: unknown) {
+    const code = (err as { code?: string }).code;
+    if (code === 'EEXIST') {
+      const stat = fs.statSync(lockPath);
+      if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
+        fs.unlinkSync(lockPath);
+        fd = fs.openSync(lockPath, 'wx');
+      } else {
+        throw new Error(`Storage file is currently locked by another process: ${targetPath}`);
+      }
+    } else {
+      throw err;
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (e) { console.warn('CodeShelf: Failed to close lock fd:', e); }
+    }
+    try {
+      if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
+    } catch (e) { console.warn('CodeShelf: Failed to remove lockfile:', lockPath, e); }
+  }
+}
+
 export class SnippetsStorage {
   private lastKnownFileContent = '';
   private lastKnownConfigContent = '';
@@ -85,20 +118,21 @@ export class SnippetsStorage {
         console.warn('CodeShelf: fsync durability barrier failed:', fsyncErr);
       }
 
-      // Atomic directory swap. Never unlink the sole valid destination file
-      // or fall back to an unsafe direct overwrite — preserve the previous valid copy.
-      try {
-        fs.renameSync(tempPath, PRIMARY_SNIPPETS_FILE);
-      } catch (renameErr) {
-        if (fs.existsSync(tempPath)) {
-          try {
-            fs.unlinkSync(tempPath);
-          } catch (unlinkErr) {
-            console.warn('CodeShelf: Failed to clean up temp snippets file:', tempPath, unlinkErr);
+      // Atomic directory swap protected by shared .lock protocol.
+      withFileLock(PRIMARY_SNIPPETS_FILE, () => {
+        try {
+          fs.renameSync(tempPath, PRIMARY_SNIPPETS_FILE);
+        } catch (renameErr) {
+          if (fs.existsSync(tempPath)) {
+            try {
+              fs.unlinkSync(tempPath);
+            } catch (unlinkErr) {
+              console.warn('CodeShelf: Failed to clean up temp snippets file:', tempPath, unlinkErr);
+            }
           }
+          throw renameErr;
         }
-        throw renameErr;
-      }
+      });
     } catch (err) {
       console.error('CodeShelf: Error writing snippets.json file:', err);
     }

@@ -15,7 +15,10 @@
 
 ## XSS & Rendering Safety
 
-- All HTML rendered via `dangerouslySetInnerHTML` (`MarkdownViewer.tsx`, `UpdateModal.tsx`) is passed through `sanitizeHtml` (`apps/web/src/shared/sanitizeHtml.ts`), which enforces an explicit tag/attribute allowlist and safe URL protocols.
+- All HTML rendered via `dangerouslySetInnerHTML` (`MarkdownViewer.tsx`, `UpdateModal.tsx`) is passed through `DOMPurify.sanitize(...)` via `apps/web/src/shared/sanitizeHtml.ts`.
+- Electron `BrowserWindow` enforces `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, and a `Content-Security-Policy` header.
+- Vite storage endpoints (`/api/storage/snippets` and `/api/storage/config`) enforce loopback-only `Host`/`Origin` checks (`403`), a 10 MB payload limit (`413`), and strip `geminiApiKey` from `GET`/`POST` responses and WebSocket broadcasts.
+- Desktop and VS Code coordinate writes via atomic `.lock` files (`O_CREAT | O_EXCL` with 10s stale-lock recovery) and never unlink the sole valid destination file before `renameSync`.
 
 ## Credential Handling
 
