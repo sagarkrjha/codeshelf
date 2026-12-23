@@ -88,3 +88,43 @@ test('rankSnippetsByQuery ranks relevant snippet at the top', () => {
   const results = rankSnippetsByQuery('shortest path graph', snippets);
   assert.equal(results[0]?.snippet.id, '2');
 });
+
+test('findDuplicateSnippets detects exact normalized-code duplicates', async () => {
+  const { findDuplicateSnippets } = await import('./similarity');
+  const snippets: Snippet[] = [
+    {
+      id: 'dup-1',
+      title: 'Add Numbers',
+      code: 'function add(a: number, b: number) {\n  return a + b;\n}',
+      language: 'typescript',
+      tags: [],
+      createdAt: '2026-12-23T00:00:00Z',
+      updatedAt: '2026-12-23T00:00:00Z',
+    },
+    {
+      id: 'dup-2',
+      title: 'Sum Two',
+      code: 'function add(a: number, b: number) { return a + b; }',
+      language: 'typescript',
+      tags: [],
+      createdAt: '2026-12-23T00:00:00Z',
+      updatedAt: '2026-12-23T00:00:00Z',
+    },
+    {
+      id: 'uniq-1',
+      title: 'Fetch JSON',
+      code: 'export async function getJson(url: string) { return (await fetch(url)).json(); }',
+      language: 'typescript',
+      tags: [],
+      createdAt: '2026-12-23T00:00:00Z',
+      updatedAt: '2026-12-23T00:00:00Z',
+    },
+  ];
+
+  const dupes = findDuplicateSnippets(snippets);
+  assert.strictEqual(dupes.length, 1);
+  assert.strictEqual(dupes[0]?.primaryId, 'dup-1');
+  assert.strictEqual(dupes[0]?.duplicateId, 'dup-2');
+  assert.strictEqual(dupes[0]?.exact, true);
+  assert.strictEqual(dupes[0]?.similarity, 1.0);
+});

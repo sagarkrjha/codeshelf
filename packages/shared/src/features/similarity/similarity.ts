@@ -119,3 +119,39 @@ export function rankSnippetsByQuery(
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score);
 }
+
+export interface DuplicateSnippetMatch {
+  primaryId: string;
+  duplicateId: string;
+  similarity: number;
+  exact: boolean;
+}
+
+/**
+ * Detects exact (whitespace-normalized) and near-duplicate snippets using Jaccard token similarity.
+ */
+export function findDuplicateSnippets(
+  snippets: Snippet[],
+  threshold = 0.85
+): DuplicateSnippetMatch[] {
+  const normalized = snippets.map((s) => ({
+    id: s.id,
+    codeNorm: s.code.replace(/\s+/g, ' ').trim(),
+    tokens: extractTokens(`${s.title} ${s.code}`),
+  }));
+
+  const matches: DuplicateSnippetMatch[] = [];
+  for (let i = 0; i < normalized.length; i++) {
+    const a = normalized[i]!;
+    for (let j = i + 1; j < normalized.length; j++) {
+      const b = normalized[j]!;
+      const exact = a.codeNorm.length > 0 && a.codeNorm === b.codeNorm;
+      const similarity = exact ? 1.0 : jaccardSimilarity(a.tokens, b.tokens);
+      if (exact || similarity >= threshold) {
+        matches.push({ primaryId: a.id, duplicateId: b.id, similarity, exact });
+      }
+    }
+  }
+
+  return matches.sort((a, b) => b.similarity - a.similarity);
+}
