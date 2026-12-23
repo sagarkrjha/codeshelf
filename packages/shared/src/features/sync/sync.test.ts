@@ -175,3 +175,39 @@ test('mergeSnippets preserves distinct revisions that share the same version num
   assert.strictEqual(result.conflicts.length, 0);
   assert.strictEqual(result.merged[0]?.history?.length, 2);
 });
+
+test('mergeSnippets preserves distinct metadata revisions with identical code and version', () => {
+  const base: Snippet[] = [
+    {
+      id: 's-meta',
+      title: 'Meta Test',
+      code: 'const x = 1;',
+      language: 'typescript',
+      tags: [],
+      version: 2,
+      createdAt: '2026-09-24T10:00:00Z',
+      updatedAt: '2026-09-24T13:00:00Z',
+      history: [
+        { version: 1, code: 'const x = 1;', description: 'Desc A', changeSummary: 'rename A', timestamp: '2026-09-24T10:00:00Z' },
+      ],
+    },
+  ];
+  const incoming: Snippet[] = [
+    {
+      id: 's-meta',
+      title: 'Meta Test',
+      code: 'const x = 1;',
+      language: 'typescript',
+      tags: [],
+      version: 2,
+      createdAt: '2026-09-24T10:00:00Z',
+      updatedAt: '2026-09-24T11:00:00Z',
+      history: [
+        { version: 1, code: 'const x = 1;', description: 'Desc B', changeSummary: 'rename B', timestamp: '2026-09-24T10:00:00Z' },
+      ],
+    },
+  ];
+
+  const result = mergeSnippets(base, incoming);
+  assert.strictEqual(result.merged[0]?.history?.length, 2);
+});

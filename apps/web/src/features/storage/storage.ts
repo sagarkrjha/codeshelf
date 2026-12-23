@@ -44,13 +44,19 @@ let _snippetsCache: Snippet[] | null = null;
  * Survives reloads and offline state via localStorage cache,
  * then background synchronizes with snippets.json.
  */
+function isValidSnippetRecord(value: unknown): value is Snippet {
+  if (!value || typeof value !== 'object') return false;
+  const s = value as Partial<Snippet>;
+  return typeof s.id === 'string' && s.id.trim().length > 0 && typeof s.title === 'string' && s.title.trim().length > 0;
+}
+
 export function getLocalSnippets(): Snippet[] {
   // 1. Electron Desktop (synchronous IPC)
   if (typeof window !== 'undefined' && window.codeshelfApi) {
     try {
       const fileSnippets = window.codeshelfApi.getSnippets();
-      if (fileSnippets && Array.isArray(fileSnippets)) {
-        const normalized = (fileSnippets as Snippet[]).map(normalizeSnippetVersion);
+      if (Array.isArray(fileSnippets)) {
+        const normalized = fileSnippets.filter(isValidSnippetRecord).map(normalizeSnippetVersion);
         _snippetsCache = normalized;
         return normalized;
       }
@@ -64,14 +70,14 @@ export function getLocalSnippets(): Snippet[] {
     return _snippetsCache;
   }
 
-  // 3. Check localStorage cache to avoid flashing seeds on page refresh
+  // 3. Check localStorage cache (preserve empty arrays so deleting the last snippet persists)
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const raw = localStorage.getItem(CODESHELF_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const normalized = (parsed as Snippet[]).map(normalizeSnippetVersion);
+        if (Array.isArray(parsed)) {
+          const normalized = parsed.filter(isValidSnippetRecord).map(normalizeSnippetVersion);
           _snippetsCache = normalized;
           return normalized;
         }

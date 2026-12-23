@@ -18,6 +18,17 @@ export {
   type ExtractedCodeBlock,
 };
 
+function chooseBacktickFence(code: string): string {
+  let maxRun = 2;
+  const matches = code.match(/`+/g);
+  if (matches) {
+    for (const m of matches) {
+      if (m.length > maxRun) maxRun = m.length;
+    }
+  }
+  return '`'.repeat(maxRun + 1);
+}
+
 export function serializeSnippetToMarkdown(snippet: Snippet): string {
   // If the snippet was created/edited in full Markdown Document mode, preserve its complete markdown verbatim
   if (snippet.markdown && snippet.markdown.trim().length > 0) {
@@ -74,21 +85,24 @@ export function serializeSnippetToMarkdown(snippet: Snippet): string {
     for (let i = 0; i < snippet.codeBlocks.length; i++) {
       const block = snippet.codeBlocks[i]!;
       const blockTitle = block.name || inferDescriptiveBlockTitle(block.code, block.language, i);
+      const cleanedCode = cleanCodeContent(block.code).trim();
+      const fence = chooseBacktickFence(cleanedCode);
       lines.push(`### ${blockTitle}`);
       lines.push('');
-      lines.push(`\`\`\`${block.language || snippet.language}`);
-      lines.push(cleanCodeContent(block.code).trim());
-      lines.push('```');
+      lines.push(`${fence}${block.language || snippet.language}`);
+      lines.push(cleanedCode);
+      lines.push(fence);
       lines.push('');
     }
   } else {
     const block = snippet.codeBlocks?.[0];
     const codeToSerialize = cleanCodeContent(block?.code || snippet.code).trim();
+    const fence = chooseBacktickFence(codeToSerialize);
     lines.push('## Implementation');
     lines.push('');
-    lines.push(`\`\`\`${block?.language || snippet.language}`);
+    lines.push(`${fence}${block?.language || snippet.language}`);
     lines.push(codeToSerialize);
-    lines.push('```');
+    lines.push(fence);
     lines.push('');
   }
 

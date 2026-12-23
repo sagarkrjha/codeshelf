@@ -17,6 +17,7 @@ import {
   CODESHELF_DIR_NAME,
   validateConfig,
   mergeConfig,
+  mergeSnippets,
 } from '@codeshelf/shared';
 
 const PRIMARY_SNIPPETS_FILENAME = CODESHELF_PRIMARY_SNIPPET_FILENAME;
@@ -303,7 +304,10 @@ export async function readSnippetsFromFS(): Promise<Snippet[] | null> {
  * Safe conflict handling: reads existing snippets from disk first and merges
  * using `mergeSnippets` to ensure NO user data is ever overwritten or lost.
  */
-export async function writeSnippetsToFS(snippets: Snippet[]): Promise<boolean> {
+export async function writeSnippetsToFS(
+  snippets: Snippet[],
+  options?: { skipMerge?: boolean }
+): Promise<boolean> {
   const dir = await getStoredDirHandle();
   if (!dir) return false;
 
@@ -311,7 +315,22 @@ export async function writeSnippetsToFS(snippets: Snippet[]): Promise<boolean> {
   if (!ok) return false;
 
   try {
-    const formatted = JSON.stringify(snippets, null, 2);
+    let toPersist = snippets;
+    if (!options?.skipMerge) {
+      const existingRaw = await readFileFromDir(dir, PRIMARY_SNIPPETS_FILENAME);
+      if (existingRaw) {
+        try {
+          const parsed = JSON.parse(existingRaw);
+          if (Array.isArray(parsed)) {
+            toPersist = mergeSnippets(parsed as Snippet[], snippets).merged;
+          }
+        } catch (parseErr) {
+          console.warn('[CodeShelf FS] Existing snippets.json could not be parsed before merge:', parseErr);
+        }
+      }
+    }
+
+    const formatted = JSON.stringify(toPersist, null, 2);
 
     // Persistent source of truth: snippets.json
     await writeFileToDir(dir, PRIMARY_SNIPPETS_FILENAME, formatted);

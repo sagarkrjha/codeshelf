@@ -121,22 +121,67 @@ export async function checkForUpdates(currentVersion: string): Promise<AppUpdate
   }
 }
 
+const ALLOWED_UPDATE_HOSTS = new Set([
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'api.github.com',
+]);
+
+function validateUpdateDownloadUrl(rawUrl: string): URL {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'https:') {
+    throw new Error(`Refusing non-HTTPS update URL: ${parsed.protocol}`);
+  }
+  if (!ALLOWED_UPDATE_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error(`Refusing update URL from disallowed host: ${parsed.hostname}`);
+  }
+  return parsed;
+}
+
+function sanitizeDownloadFilename(rawName?: string): string {
+  const base = path.basename(rawName || 'CodeShelf-Update.exe').replace(/[^a-zA-Z0-9._-]/g, '_');
+  if (!base || base === '.' || base === '..') {
+    throw new Error('Invalid update filename.');
+  }
+  return base;
+}
+
 export async function downloadUpdateFile(
   rawUrl: string,
   fileName?: string,
   onProgress?: (progress: DownloadProgress) => void
 ): Promise<DownloadResult> {
-  const downloadsDir = app.getPath('downloads');
-  const safeName = fileName || 'CodeShelf-Update.exe';
-  const targetPath = path.join(downloadsDir, safeName);
+  const downloadsDir = path.resolve(app.getPath('downloads'));
+  const safeName = sanitizeDownloadFilename(fileName);
+  const targetPath = path.resolve(downloadsDir, safeName);
+  const rel = path.relative(downloadsDir, targetPath);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error('Update target path escapes downloads directory.');
+  }
 
-  const targetUrl = new URL(rawUrl);
-  const response = await fetch(targetUrl, {
-    headers: {
-      'User-Agent': 'CodeShelf-Desktop-App',
-    },
-    redirect: 'follow',
-  });
+  let currentUrl = validateUpdateDownloadUrl(rawUrl);
+  let response: Response | null = null;
+  for (let redirects = 0; redirects < 5; redirects++) {
+    const res = await fetch(currentUrl, {
+      headers: {
+        'User-Agent': 'CodeShelf-Desktop-App',
+      },
+      redirect: 'manual',
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location) throw new Error('Update redirect missing Location header.');
+      currentUrl = validateUpdateDownloadUrl(new URL(location, currentUrl).href);
+      continue;
+    }
+    response = res;
+    break;
+  }
+
+  if (!response) {
+    throw new Error('Too many redirects while downloading update.');
+  }
 
   if (!response.ok) {
     throw new Error(`Download failed with status ${response.status}`);
@@ -224,17 +269,25 @@ export async function quitAndInstallUpdate(filePath: string): Promise<boolean> {
     });
     child.unref();
   } else {
-    // Linux AppImage / deb / rpm
-    try {
-      fs.chmodSync(resolvedTarget, 0o755);
-    } catch (chmodErr) {
-      console.warn('[CodeShelf Desktop] Failed to mark update installer executable:', resolvedTarget, chmodErr);
+    // Linux: AppImage is executable directly; DEB/RPM should be opened via system package handler
+    if (ext === '.appimage') {
+      try {
+        fs.chmodSync(resolvedTarget, 0o755);
+      } catch (chmodErr) {
+        console.warn('[CodeShelf Desktop] Failed to mark AppImage executable:', resolvedTarget, chmodErr);
+      }
+      const child = spawn(resolvedTarget, [], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+    } else {
+      const child = spawn('xdg-open', [resolvedTarget], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
     }
-    const child = spawn(resolvedTarget, [], {
-      detached: true,
-      stdio: 'ignore',
-    });
-    child.unref();
   }
 
   // Gracefully terminate the current application to let the installer update files

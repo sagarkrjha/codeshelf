@@ -41,8 +41,15 @@ function hashSnippetContent(snippet: Snippet): string {
 }
 
 function revisionIdentityKey(rev: SnippetRevision): string {
-  const contentHash = computeSha256Sync(`${rev.code ?? ''}\n${rev.markdown ?? ''}`);
-  return `${rev.version}:${rev.timestamp}:${contentHash}`;
+  const payload = JSON.stringify({
+    version: rev.version,
+    timestamp: rev.timestamp,
+    changeSummary: rev.changeSummary ?? '',
+    code: rev.code ?? '',
+    markdown: rev.markdown ?? '',
+    description: rev.description ?? '',
+  });
+  return computeSha256Sync(payload);
 }
 
 function mergeRevisions(

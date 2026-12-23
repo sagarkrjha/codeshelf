@@ -423,3 +423,18 @@ Ideal for general-purpose in-memory array sorting when average-case linearithmic
 
 
 
+
+test('serializeSnippetToMarkdown uses longer fence when code contains triple backticks', () => {
+  const snippet = {
+    id: 'fence-test',
+    title: 'Fence Test',
+    language: 'markdown',
+    code: 'Example:\n```ts\nconst a = 1;\n```\nDone',
+    tags: [],
+    createdAt: '2026-12-23T00:00:00.000Z',
+    updatedAt: '2026-12-23T00:00:00.000Z',
+  };
+  const md = serializeSnippetToMarkdown(snippet);
+  assert.ok(md.includes('````markdown'), 'Expected 4-backtick opening fence');
+  assert.ok(md.includes('\n````\n'), 'Expected 4-backtick closing fence');
+});

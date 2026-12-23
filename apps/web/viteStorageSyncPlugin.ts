@@ -341,17 +341,29 @@ function createStorageMiddleware(
 
       if (req.method === 'POST') {
         try {
+          const MAX_BODY_BYTES = 10 * 1024 * 1024;
           let body = '';
+          let size = 0;
           for await (const chunk of req) {
-            body += chunk;
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            size += buf.length;
+            if (size > MAX_BODY_BYTES) {
+              res.statusCode = 413;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ error: 'Payload too large (limit 10MB).' }));
+              return;
+            }
+            body += buf.toString('utf-8');
           }
           const incoming = JSON.parse(body);
           const merged = writeConfigToDisk(incoming);
+          const safeMerged = { ...merged };
+          delete safeMerged.geminiApiKey;
           if (onConfigSaved) {
-            onConfigSaved(merged);
+            onConfigSaved(safeMerged);
           }
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ success: true, config: merged }));
+          res.end(JSON.stringify({ success: true, config: safeMerged }));
         } catch (err) {
           res.statusCode = 500;
           res.end(JSON.stringify({ error: String(err) }));
